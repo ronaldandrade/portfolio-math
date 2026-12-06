@@ -21,7 +21,7 @@ function Marca() {
           Rams.Lab
         </span>
         <span className="lab-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground mt-1">
-          Visão computacional
+          Visão computacional &amp; IA
         </span>
       </span>
     </Link>
@@ -29,7 +29,8 @@ function Marca() {
 }
 
 const NAV = [
-  { nome: "O caminho", href: "/laboratorio#caminho" },
+  { nome: "Visão", href: "/laboratorio#caminho" },
+  { nome: "Agentes", href: "/laboratorio#agentes" },
   { nome: "Perguntas", href: "/laboratorio#perguntas" },
   { nome: "Artigos", href: "/laboratorio#artigos" },
 ];
@@ -83,13 +84,14 @@ export function LabFooter() {
         <div className="flex flex-col gap-3">
           <Marca />
           <p className="text-muted-foreground max-w-md leading-relaxed">
-            O que eu aprendo sobre visão computacional, em forma de experimento. A teoria e a
+            Experimentos interativos de visão computacional e agentes de IA. A teoria e a
             matemática por extenso ficam no blog.
           </p>
         </div>
         <div className="flex flex-col gap-2">
           <p className="lab-mono text-xs uppercase tracking-[0.15em] text-muted-foreground">No blog</p>
           <Link href="/blog?tag=Visão%20Computacional" className="hover:text-primary">Artigos de visão computacional</Link>
+          <Link href="/blog?tag=Agentes%20de%20IA" className="hover:text-primary">Artigos de agentes de IA</Link>
           <Link href="/blog" className="hover:text-primary">Todos os artigos</Link>
           <Link href="/conteudos" className="hover:text-primary">Vídeos</Link>
           <Link href="/sobre" className="hover:text-primary">Sobre</Link>

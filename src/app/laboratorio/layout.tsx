@@ -20,9 +20,9 @@ const plexSans = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Rams.Lab | Laboratório de Visão Computacional",
+  title: "Rams.Lab | Laboratório de Visão Computacional e IA",
   description:
-    "Experimentos interativos de visão computacional: pixels, convolução, PCA, descida de gradiente, redes neurais e IoU, ligados aos artigos do Rams.Log.",
+    "Experimentos interativos de visão computacional (pixels, convolução, PCA, gradiente, redes neurais e IoU) e agentes de IA (ciclo do agente, RAG e MCP).",
 };
 
 export default function LabLayout({ children }: { children: React.ReactNode }) {

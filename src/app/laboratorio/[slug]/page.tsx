@@ -3,7 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import { getSortedPostsData } from "@/lib/posts";
-import { ETAPAS, EXPERIMENTOS, experimentosDa } from "../../components/lab/registry";
+import {
+  EXPERIMENTOS,
+  etapasDa,
+  experimentosDa,
+  trilhaDe,
+} from "../../components/lab/registry";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -28,8 +33,10 @@ export default async function ExperimentoPage({ params }: Props) {
   const exp = EXPERIMENTOS[indice];
   const anterior = EXPERIMENTOS[indice - 1];
   const proximo = EXPERIMENTOS[indice + 1];
-  const etapaIdx = ETAPAS.findIndex((e) => e.id === exp.etapa);
-  const etapa = ETAPAS[etapaIdx];
+  const trilha = trilhaDe(exp.etapa);
+  const etapasTrilha = etapasDa(trilha.id);
+  const etapaIdx = etapasTrilha.findIndex((e) => e.id === exp.etapa);
+  const etapa = etapasTrilha[etapaIdx];
   const posts = getSortedPostsData();
   const relacionados = etapa.posts
     .map((s) => posts.find((p) => p.slug === s))
@@ -38,16 +45,24 @@ export default async function ExperimentoPage({ params }: Props) {
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 md:px-10">
-      {/* Trilho do caminho: mostra onde este experimento fica */}
-      <nav aria-label="Caminho de uma imagem" className="border-b border-border overflow-x-auto">
-        <ol className="flex min-w-max">
-          {ETAPAS.map((e, i) => {
+      {/* Trilho da trilha atual: mostra onde este experimento fica */}
+      <nav aria-label={trilha.titulo} className="border-b border-border overflow-x-auto">
+        <ol className="flex min-w-max items-center">
+          <li className="pr-4 mr-4 border-r border-border py-3">
+            <Link
+              href={`/laboratorio#${trilha.ancora}`}
+              className="lab-mono text-[11px] uppercase tracking-[0.16em] text-primary hover:underline"
+            >
+              {trilha.nome}
+            </Link>
+          </li>
+          {etapasTrilha.map((e, i) => {
             const atual = e.id === exp.etapa;
             const primeiro = experimentosDa(e.id)[0];
             return (
               <li key={e.id} className="flex items-center">
                 <Link
-                  href={primeiro ? `/laboratorio/${primeiro.slug}` : "/laboratorio#caminho"}
+                  href={primeiro ? `/laboratorio/${primeiro.slug}` : `/laboratorio#${trilha.ancora}`}
                   aria-current={atual ? "step" : undefined}
                   className={`lab-mono flex items-center gap-2 py-3 pr-4 text-xs border-b-2 -mb-px transition-colors ${
                     atual
@@ -58,7 +73,7 @@ export default async function ExperimentoPage({ params }: Props) {
                   <span>{i + 1}</span>
                   {e.nome}
                 </Link>
-                {i < ETAPAS.length - 1 && (
+                {i < etapasTrilha.length - 1 && (
                   <ArrowRight size={13} className="mr-4 text-muted-foreground" aria-hidden="true" />
                 )}
               </li>
@@ -70,7 +85,7 @@ export default async function ExperimentoPage({ params }: Props) {
       <header className="grid gap-x-14 gap-y-5 py-10 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div>
           <p className="lab-mono text-xs uppercase tracking-[0.18em] text-muted-foreground mb-4">
-            Etapa {etapaIdx + 1} · {etapa.nome}
+            {trilha.nome} · Etapa {etapaIdx + 1} · {etapa.nome}
           </p>
           <h1 className="text-4xl md:text-5xl leading-[1.05] mb-4">{exp.titulo}</h1>
           <p className="text-lg text-primary font-medium">{exp.pergunta}</p>
@@ -137,7 +152,7 @@ export default async function ExperimentoPage({ params }: Props) {
             <span className="lab-mono flex items-center gap-2 text-xs text-muted-foreground">
               Continue <ArrowRight size={14} aria-hidden="true" />
             </span>
-            <span className="font-semibold text-lg group-hover:text-primary">Artigos de visão computacional</span>
+            <span className="font-semibold text-lg group-hover:text-primary">Artigos do laboratório</span>
           </Link>
         )}
       </nav>
