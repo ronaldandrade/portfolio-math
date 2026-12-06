@@ -18,30 +18,40 @@ const navLinks = [
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
 
-  // "Artigos" também fica ativo na home e dentro de um post
-  const isActive = (href: string) =>
-    href === "/blog"
-      ? pathname === "/" || pathname.startsWith("/blog")
-      : pathname.startsWith(href);
+  const isHome = pathname === "/";
 
-  const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
+  // "Artigos" fica ativo apenas nas rotas do blog, não na Home de portfólio
+  const isActive = (href: string) => pathname.startsWith(href);
+
+  const toggleTheme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark");
 
   // O laboratório tem cabeçalho próprio
   if (pathname.startsWith("/laboratorio")) return null;
 
   return (
-    <header className="w-full bg-background sticky top-0 z-50">
-      <div className="max-w-[1400px] mx-auto px-6 md:px-10">
+    <header
+      className={`w-full bg-background sticky top-0 z-50 ${isHome ? "home-bench" : ""}`}
+    >
+      <div className={isHome ? "max-w-[1280px] mx-auto px-6 md:px-10" : "max-w-[1400px] mx-auto px-6 md:px-10"}>
         <div className="flex justify-between items-center py-4 md:py-5 border-b border-rule">
           <Link href="/" className="group flex flex-wrap items-center gap-2 md:gap-2.5 leading-none">
-            <span className="font-display font-extrabold text-xl md:text-2xl tracking-tight text-primary transition-opacity group-hover:opacity-80">
+            <span
+              className={`font-extrabold text-xl md:text-2xl tracking-tight text-primary transition-opacity group-hover:opacity-80 ${
+                isHome ? "" : "font-display"
+              }`}
+              style={
+                isHome
+                  ? { fontFamily: "var(--font-lab-display), system-ui, sans-serif", fontStretch: "112%" }
+                  : undefined
+              }
+            >
               Ronald
             </span>
             <span className="text-muted-foreground/50 text-sm md:text-base">-</span>
-            <span className="text-[11px] md:text-xs uppercase tracking-[0.2em] text-muted-foreground group-hover:text-foreground transition-colors">
+            <span className={`text-[11px] md:text-xs uppercase tracking-[0.2em] text-muted-foreground group-hover:text-foreground transition-colors ${isHome ? "bench-mono" : ""}`}>
               Matemática • Dados • IA
             </span>
           </Link>

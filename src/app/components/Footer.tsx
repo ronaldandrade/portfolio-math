@@ -7,20 +7,21 @@ import { Github, Linkedin, Youtube, Mail } from "lucide-react";
 export default function Footer() {
   const currentYear = new Date().getFullYear();
   const pathname = usePathname();
+  const isHome = pathname === "/";
 
   // O laboratório tem rodapé próprio
   if (pathname.startsWith("/laboratorio")) return null;
 
   return (
-    <footer className="w-full mt-auto">
-      <div className="max-w-[1400px] mx-auto px-6 md:px-10">
+    <footer className={`w-full mt-auto ${isHome ? "home-bench" : ""}`}>
+      <div className={isHome ? "max-w-[1280px] mx-auto px-6 md:px-10" : "max-w-[1400px] mx-auto px-6 md:px-10"}>
         <div className="border-t border-rule py-10 flex flex-col md:flex-row justify-between items-center gap-6">
           {/* Lado Esquerdo: Marca e Direitos */}
           <div className="text-center md:text-left">
-            <h3 className="font-display text-xl font-extrabold text-foreground">
+            <h3 className={`text-xl font-extrabold text-foreground ${isHome ? "" : "font-display"}`}>
               Rams<span className="text-primary">.Log</span>
             </h3>
-            <p className="text-xs text-muted-foreground mt-2">
+            <p className={`text-xs text-muted-foreground mt-2 ${isHome ? "bench-mono" : ""}`}>
               © {currentYear} Ronald Andrade. Explorando a beleza da lógica.
             </p>
           </div>

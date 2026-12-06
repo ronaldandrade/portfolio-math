@@ -1,0 +1,130 @@
+/*
+ * Identidade da Home de portfólio (.home-bench).
+ * Inspirada na bancada técnica do /laboratorio (cinza neutro de calibração,
+ * painéis claros, azul técnico e marcas pontuais de visor em amarelo),
+ * mantendo o /blog e demais rotas com o tema papel quente + verde-musgo.
+ */
+.home-bench {
+  --background: 90 5% 93%;
+  --foreground: 210 17% 9%;
+
+  --card: 60 11% 97%;
+  --card-foreground: 210 17% 9%;
+  --popover: 60 11% 97%;
+  --popover-foreground: 210 17% 9%;
+
+  --primary: 214 67% 34%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 90 4% 88%;
+  --secondary-foreground: 210 17% 9%;
+
+  --muted: 90 4% 88%;
+  --muted-foreground: 213 8% 32%;
+
+  --accent: 214 67% 34%;
+  --accent-foreground: 0 0% 100%;
+
+  --border: 100 3% 78%;
+  --input: 100 3% 78%;
+  --ring: 214 67% 34%;
+  --rule: 210 17% 9%;
+  --visor-mark: 42 85% 46%;
+
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: var(--font-lab-text), system-ui, sans-serif;
+}
+
+.dark .home-bench {
+  --background: 216 11% 9%;
+  --foreground: 80 6% 91%;
+
+  --card: 214 10% 13%;
+  --card-foreground: 80 6% 91%;
+  --popover: 214 10% 13%;
+  --popover-foreground: 80 6% 91%;
+
+  --primary: 213 72% 70%;
+  --primary-foreground: 216 11% 9%;
+
+  --secondary: 214 9% 17%;
+  --secondary-foreground: 80 6% 91%;
+
+  --muted: 214 9% 17%;
+  --muted-foreground: 210 6% 68%;
+
+  --accent: 213 72% 70%;
+  --accent-foreground: 216 11% 9%;
+
+  --border: 213 8% 24%;
+  --input: 213 8% 24%;
+  --ring: 213 72% 70%;
+  --rule: 80 6% 91%;
+  --visor-mark: 44 88% 58%;
+}
+
+.home-bench h1,
+.home-bench h2,
+.home-bench h3,
+.home-bench h4 {
+  font-family: var(--font-lab-display), system-ui, sans-serif;
+  font-stretch: 112%;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.home-bench p {
+  text-wrap: pretty;
+}
+
+/* Rótulos técnicos e métricas em mono tabular */
+.home-bench .bench-mono {
+  font-family: var(--font-body), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cantos sutis de visor fotográfico na ficha técnica do portfólio */
+.home-bench .bench-visor {
+  position: relative;
+}
+
+.home-bench .bench-visor::before,
+.home-bench .bench-visor::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  --m: hsl(var(--visor-mark));
+  --l: 20px;
+  --t: 2.5px;
+  background:
+    linear-gradient(var(--m), var(--m)) top left / var(--l) var(--t),
+    linear-gradient(var(--m), var(--m)) top left / var(--t) var(--l),
+    linear-gradient(var(--m), var(--m)) bottom right / var(--l) var(--t),
+    linear-gradient(var(--m), var(--m)) bottom right / var(--t) var(--l);
+  background-repeat: no-repeat;
+}
+
+.home-bench .bench-visor::after {
+  transform: scaleX(-1);
+}
+
+/* Foco visível apenas para navegação por teclado */
+.home-bench :focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+
+/* Respeito estrito a prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .home-bench *,
+  .home-bench *::before,
+  .home-bench *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
