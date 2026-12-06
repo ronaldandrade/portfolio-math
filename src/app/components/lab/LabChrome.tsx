@@ -29,6 +29,7 @@ function Marca() {
 }
 
 const NAV = [
+  { nome: "ML", href: "/laboratorio#ml" },
   { nome: "Visão", href: "/laboratorio#caminho" },
   { nome: "Agentes", href: "/laboratorio#agentes" },
   { nome: "Perguntas", href: "/laboratorio#perguntas" },
@@ -84,12 +85,13 @@ export function LabFooter() {
         <div className="flex flex-col gap-3">
           <Marca />
           <p className="text-muted-foreground max-w-md leading-relaxed">
-            Experimentos interativos de visão computacional e agentes de IA. A teoria e a
-            matemática por extenso ficam no blog.
+            Experimentos interativos de machine learning, visão computacional e agentes de IA. A
+            teoria e a matemática por extenso ficam no blog.
           </p>
         </div>
         <div className="flex flex-col gap-2">
           <p className="lab-mono text-xs uppercase tracking-[0.15em] text-muted-foreground">No blog</p>
+          <Link href="/blog?tag=Machine%20Learning" className="hover:text-primary">Artigos de machine learning</Link>
           <Link href="/blog?tag=Visão%20Computacional" className="hover:text-primary">Artigos de visão computacional</Link>
           <Link href="/blog?tag=Agentes%20de%20IA" className="hover:text-primary">Artigos de agentes de IA</Link>
           <Link href="/blog" className="hover:text-primary">Todos os artigos</Link>
