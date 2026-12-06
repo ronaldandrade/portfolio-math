@@ -1,16 +1,38 @@
 import type { ComponentType, ReactNode } from "react";
+import AgentLoopLab from "./AgentLoopLab";
 import CameraLab from "./CameraLab";
 import ConvolutionLab from "./ConvolutionLab";
 import GradientLab from "./GradientLab";
 import IouLab from "./IouLab";
+import McpLab from "./McpLab";
 import NeuralLab from "./NeuralLab";
 import PcaLab from "./PcaLab";
+import RagLab from "./RagLab";
 
-export type EtapaId = "captura" | "filtros" | "representacao" | "aprendizado" | "deteccao";
+export type TrilhaId = "visao" | "agentes";
 
-/** Etapa do caminho que uma imagem percorre até virar uma decisão. */
+export type EtapaId =
+  | "captura"
+  | "filtros"
+  | "representacao"
+  | "aprendizado"
+  | "deteccao"
+  | "ciclo"
+  | "recuperacao"
+  | "protocolo";
+
+export interface Trilha {
+  id: TrilhaId;
+  ancora: string;
+  nome: string;
+  titulo: string;
+  resumo: string;
+}
+
+/** Etapa dentro de uma trilha do laboratório. */
 export interface Etapa {
   id: EtapaId;
+  trilha: TrilhaId;
   nome: string;
   resumo: string;
   /** Slugs de artigos do blog que cobrem a teoria desta etapa. */
@@ -29,34 +51,58 @@ export interface Experimento {
   Componente: ComponentType;
 }
 
-/** Para incluir uma etapa nova, acrescente aqui; a ordem é a do caminho. */
+export const TRILHAS: Trilha[] = [
+  {
+    id: "visao",
+    ancora: "caminho",
+    nome: "Visão computacional",
+    titulo: "O caminho de uma imagem",
+    resumo:
+      "Da lente à decisão, uma imagem passa por cinco etapas. O laboratório segue essa ordem: em cada etapa há experimentos para mexer e artigos do blog com a teoria.",
+  },
+  {
+    id: "agentes",
+    ancora: "agentes",
+    nome: "Agentes de IA",
+    titulo: "Como um agente trabalha",
+    resumo:
+      "Além de visão computacional, o laboratório também desmonta como modelos de linguagem operam em ciclo com ferramentas, consultam bases externas (RAG) e conversam com sistemas via MCP.",
+  },
+];
+
+/** Para incluir uma etapa nova, acrescente aqui; a ordem é a de leitura em cada trilha. */
 export const ETAPAS: Etapa[] = [
   {
     id: "captura",
+    trilha: "visao",
     nome: "Captura",
     resumo: "A luz vira uma grade de inteiros.",
     posts: [],
   },
   {
     id: "filtros",
+    trilha: "visao",
     nome: "Filtros",
     resumo: "Janelas pequenas realçam bordas e texturas.",
     posts: ["calculo_deep_learning"],
   },
   {
     id: "representacao",
+    trilha: "visao",
     nome: "Representação",
     resumo: "Muitos números viram poucos, sem perder o essencial.",
     posts: ["pca_reducao_dimensionalidade", "algebralinear"],
   },
   {
     id: "aprendizado",
+    trilha: "visao",
     nome: "Aprendizado",
     resumo: "Os pesos são ajustados descendo o gradiente da perda.",
     posts: ["redes_neurais_profundas", "calculo_deep_learning"],
   },
   {
     id: "deteccao",
+    trilha: "visao",
     nome: "Detecção",
     resumo: "A rede diz o que há na imagem e onde.",
     posts: [
@@ -64,6 +110,27 @@ export const ETAPAS: Etapa[] = [
       "benchmark_detectores_objetos",
       "contagem_carros_visao_computacional",
     ],
+  },
+  {
+    id: "ciclo",
+    trilha: "agentes",
+    nome: "Ciclo do agente",
+    resumo: "Planejar, chamar ferramenta, observar a saída real e decidir a próxima volta.",
+    posts: ["agentes_e_skills_na_pratica", "token_widget_produtividade"],
+  },
+  {
+    id: "recuperacao",
+    trilha: "agentes",
+    nome: "Recuperação (RAG)",
+    resumo: "Encontrar trechos relevantes por similaridade vetorial antes de gerar a resposta.",
+    posts: ["algebralinear"],
+  },
+  {
+    id: "protocolo",
+    trilha: "agentes",
+    nome: "Protocolo (MCP)",
+    resumo: "Um contrato único para conectar agentes a arquivos, bancos e APIs sem cola sob medida.",
+    posts: ["agentes_e_skills_na_pratica"],
   },
 ];
 
@@ -193,11 +260,87 @@ export const EXPERIMENTOS: Experimento[] = [
       </>
     ),
   },
+  {
+    slug: "ciclo-agente",
+    etapa: "ciclo",
+    titulo: "Ciclo de um agente",
+    pergunta: "Como um agente decide, usa ferramentas e sabe parar?",
+    resumo: "Acompanhe o loop pensar → agir → observar → decidir, o crescimento do contexto e a trava max_steps.",
+    Componente: AgentLoopLab,
+    intro: (
+      <>
+        <p>
+          Um chat comum gera uma resposta de uma vez só. Um agente roda em ciclo: lê o estado
+          atual, chama uma ferramenta real (terminal, arquivos, API), lê o que o ambiente devolveu
+          e decide se precisa de outra volta.
+        </p>
+        <p>
+          Avance passo a passo nos três cenários e observe por que travas determinísticas e um
+          limite de passos (<span className="lab-mono text-foreground">max_steps</span>) evitam
+          loops infinitos e estouro de contexto.
+        </p>
+      </>
+    ),
+  },
+  {
+    slug: "rag",
+    etapa: "recuperacao",
+    titulo: "RAG na prática",
+    pergunta: "Como o modelo consulta documentos fora do treino?",
+    resumo: "Arraste a consulta no espaço vetorial 2D, ajuste Top-K e limiar τ e veja o prompt aumentado mudar.",
+    Componente: RagLab,
+    intro: (
+      <>
+        <p>
+          Na geração aumentada por recuperação (RAG), os documentos são quebrados em trechos
+          (chunks) e convertidos em vetores numéricos. Quando chega uma pergunta, ela vira vetor no
+          mesmo espaço e busca os trechos com menor ângulo.
+        </p>
+        <p>
+          Teste as perguntas ou arraste <span className="lab-mono text-foreground">q</span> no
+          círculo unitário — inclusive para a região fora da base — para ver o papel do limiar de
+          corte contra alucinações.
+        </p>
+      </>
+    ),
+  },
+  {
+    slug: "mcp",
+    etapa: "protocolo",
+    titulo: "Protocolo MCP",
+    pergunta: "Como um agente fala com várias ferramentas sem código sob medida?",
+    resumo: "Inspecione o fluxo JSON-RPC 2.0 (Tools, Resources e Prompts) e compare N×M com N+M.",
+    Componente: McpLab,
+    intro: (
+      <>
+        <p>
+          O Model Context Protocol (MCP) define uma interface padronizada entre o Host onde o
+          agente roda e servidores externos que expõem arquivos, bancos de dados ou APIs.
+        </p>
+        <p>
+          Alterne entre o fluxo JSON-RPC passo a passo e o gráfico de topologia para ver na prática
+          como um protocolo comum substitui <span className="lab-mono text-foreground">N × M</span>{" "}
+          conectores por <span className="lab-mono text-foreground">N + M</span>.
+        </p>
+      </>
+    ),
+  },
 ];
+
+/** Etapas pertencentes a uma trilha, na ordem de leitura. */
+export function etapasDa(trilha: TrilhaId): Etapa[] {
+  return ETAPAS.filter((e) => e.trilha === trilha);
+}
 
 /** Experimentos de uma etapa, na ordem de leitura. */
 export function experimentosDa(etapa: EtapaId): Experimento[] {
   return EXPERIMENTOS.filter((e) => e.etapa === etapa);
+}
+
+/** Trilha dona de uma etapa. */
+export function trilhaDe(etapaId: EtapaId): Trilha {
+  const etapa = ETAPAS.find((e) => e.id === etapaId)!;
+  return TRILHAS.find((t) => t.id === etapa.trilha)!;
 }
 
 /** Pictograma de um experimento (64 × 64, traço na cor do texto). */
@@ -268,6 +411,43 @@ export function Glifo({ slug, className = "" }: { slug: string; className?: stri
           ].map(([x, y]) => (
             <circle key={`${x}-${y}`} cx={x} cy={y} r="5" fill="hsl(var(--card))" />
           ))}
+        </svg>
+      );
+    case "ciclo-agente":
+      return (
+        <svg {...comum}>
+          <rect x="8" y="8" width="18" height="14" />
+          <rect x="38" y="8" width="18" height="14" />
+          <rect x="38" y="42" width="18" height="14" />
+          <rect x="8" y="42" width="18" height="14" fill="currentColor" fillOpacity="0.2" />
+          <path d="M26 15h12M47 22v20M38 49H26M17 42V22" />
+          <path d="M33 11l5 4-5 4" />
+          <path d="M13 27l4-5 4 5" />
+        </svg>
+      );
+    case "rag":
+      return (
+        <svg {...comum}>
+          <circle cx="32" cy="32" r="22" strokeDasharray="4 4" strokeWidth="1.6" />
+          <path d="M32 32L50 18" />
+          <path d="M32 32L48 26" strokeWidth="1.6" />
+          <path d="M32 32L14 42" strokeOpacity="0.4" strokeWidth="1.6" />
+          <circle cx="50" cy="18" r="3.5" fill="currentColor" stroke="none" />
+          <circle cx="48" cy="26" r="3" fill="currentColor" stroke="none" />
+          <circle cx="14" cy="42" r="2.5" fill="currentColor" fillOpacity="0.45" stroke="none" />
+          <circle cx="32" cy="32" r="2.5" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "mcp":
+      return (
+        <svg {...comum}>
+          <rect x="27" y="10" width="10" height="44" fill="currentColor" fillOpacity="0.18" />
+          <rect x="6" y="14" width="12" height="12" />
+          <rect x="6" y="38" width="12" height="12" />
+          <rect x="46" y="10" width="12" height="10" />
+          <rect x="46" y="27" width="12" height="10" />
+          <rect x="46" y="44" width="12" height="10" />
+          <path d="M18 20h9M18 44h9M37 15h9M37 32h9M37 49h9" />
         </svg>
       );
     default:
