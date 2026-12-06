@@ -2,16 +2,22 @@ import type { ComponentType, ReactNode } from "react";
 import AgentLoopLab from "./AgentLoopLab";
 import CameraLab from "./CameraLab";
 import ConvolutionLab from "./ConvolutionLab";
+import DecisionTreeLab from "./DecisionTreeLab";
 import GradientLab from "./GradientLab";
 import IouLab from "./IouLab";
+import KMeansLab from "./KMeansLab";
+import LinearRegressionLab from "./LinearRegressionLab";
 import McpLab from "./McpLab";
 import NeuralLab from "./NeuralLab";
 import PcaLab from "./PcaLab";
 import RagLab from "./RagLab";
 
-export type TrilhaId = "visao" | "agentes";
+export type TrilhaId = "ml" | "visao" | "agentes";
 
 export type EtapaId =
+  | "regressao"
+  | "arvores"
+  | "agrupamento"
   | "captura"
   | "filtros"
   | "representacao"
@@ -53,6 +59,14 @@ export interface Experimento {
 
 export const TRILHAS: Trilha[] = [
   {
+    id: "ml",
+    ancora: "ml",
+    nome: "Machine Learning",
+    titulo: "Os primeiros algoritmos de ML",
+    resumo:
+      "O ponto de partida antes das redes profundas: prever um número com uma reta, classificar com cortes ortogonais e encontrar grupos em dados sem rótulo.",
+  },
+  {
     id: "visao",
     ancora: "caminho",
     nome: "Visão computacional",
@@ -66,12 +80,33 @@ export const TRILHAS: Trilha[] = [
     nome: "Agentes de IA",
     titulo: "Como um agente trabalha",
     resumo:
-      "Além de visão computacional, o laboratório também desmonta como modelos de linguagem operam em ciclo com ferramentas, consultam bases externas (RAG) e conversam com sistemas via MCP.",
+      "Como modelos de linguagem operam em ciclo com ferramentas, consultam bases externas (RAG) e conversam com sistemas via MCP.",
   },
 ];
 
 /** Para incluir uma etapa nova, acrescente aqui; a ordem é a de leitura em cada trilha. */
 export const ETAPAS: Etapa[] = [
+  {
+    id: "regressao",
+    trilha: "ml",
+    nome: "Regressão",
+    resumo: "Ajustar uma reta minimizando os erros ao quadrado.",
+    posts: ["fundamentos_machine_learning"],
+  },
+  {
+    id: "arvores",
+    trilha: "ml",
+    nome: "Árvores de decisão",
+    resumo: "Dividir o espaço em regiões puras com entropia ou Gini.",
+    posts: ["decisiontree", "fundamentos_machine_learning"],
+  },
+  {
+    id: "agrupamento",
+    trilha: "ml",
+    nome: "Agrupamento",
+    resumo: "Descobrir estrutura em dados sem rótulos por distância.",
+    posts: ["fundamentos_machine_learning"],
+  },
   {
     id: "captura",
     trilha: "visao",
@@ -136,6 +171,72 @@ export const ETAPAS: Etapa[] = [
 
 /** Para publicar um experimento novo, acrescente aqui; a ordem é a de leitura. */
 export const EXPERIMENTOS: Experimento[] = [
+  {
+    slug: "regressao-linear",
+    etapa: "regressao",
+    titulo: "Regressão linear",
+    pergunta: "Como uma reta aprende a prever um número?",
+    resumo: "Adicione ou arraste pontos, veja os quadrados dos resíduos e compare com mínimos quadrados.",
+    Componente: LinearRegressionLab,
+    intro: (
+      <>
+        <p>
+          O primeiro algoritmo supervisionado de quase todo curso de ML cabe numa equação de reta:{" "}
+          <span className="lab-mono text-foreground">ŷ = wx + b</span>. O treino consiste em
+          escolher <span className="lab-mono text-foreground">w</span> e{" "}
+          <span className="lab-mono text-foreground">b</span> que tornam a soma das áreas dos
+          quadrados de erro a menor possível.
+        </p>
+        <p>
+          Arraste qualquer ponto, mexa nos sliders manualmente ou plante um outlier para sentir na
+          pele como o erro quadrático reage a pontos fora da curva.
+        </p>
+      </>
+    ),
+  },
+  {
+    slug: "arvore-decisao",
+    etapa: "arvores",
+    titulo: "Árvore de decisão",
+    pergunta: "Como uma árvore divide o espaço em perguntas simples?",
+    resumo: "Treine uma CART em 2D por Entropia ou Gini e veja o overfitting crescer com a profundidade.",
+    Componente: DecisionTreeLab,
+    intro: (
+      <>
+        <p>
+          Em vez de traçar uma única fronteira global, uma árvore faz perguntas sequenciais do tipo{" "}
+          <span className="lab-mono text-foreground">x₁ ≤ t</span>, fatiando o plano em retângulos
+          cada vez mais puros segundo a entropia de Shannon ou a impureza de Gini.
+        </p>
+        <p>
+          Aumente a profundidade <span className="lab-mono text-foreground">D</span> no conjunto
+          com ruído e acompanhe a distância entre o acerto no treino e o acerto no teste.
+        </p>
+      </>
+    ),
+  },
+  {
+    slug: "kmeans",
+    etapa: "agrupamento",
+    titulo: "Agrupamento K-Means",
+    pergunta: "Como encontrar grupos quando os dados não têm rótulo?",
+    resumo: "Avance passo a passo entre atribuir pontos e mover centroides até a inércia convergir.",
+    Componente: KMeansLab,
+    intro: (
+      <>
+        <p>
+          No aprendizado não supervisionado não existe gabarito. O K-Means tenta organizar os
+          pontos em <span className="lab-mono text-foreground">K</span> grupos alternando duas
+          regras simples: ligar cada ponto ao centroide mais próximo e mover cada centroide para a
+          média do seu grupo.
+        </p>
+        <p>
+          Observe a inércia cair a cada passo e teste novas inicializações para ver como o ponto de
+          partida pode mudar o resultado final.
+        </p>
+      </>
+    ),
+  },
   {
     slug: "pixels",
     etapa: "captura",
@@ -354,6 +455,55 @@ export function Glifo({ slug, className = "" }: { slug: string; className?: stri
     "aria-hidden": true,
   } as const;
   switch (slug) {
+    case "regressao-linear":
+      return (
+        <svg {...comum}>
+          <path d="M8 52L56 14" />
+          <rect x="20" y="32" width="10" height="10" fill="currentColor" fillOpacity="0.2" strokeWidth="1.5" />
+          <rect x="38" y="28" width="9" height="9" fill="currentColor" fillOpacity="0.2" strokeWidth="1.5" />
+          {[
+            [14, 48],
+            [20, 32],
+            [32, 34],
+            [38, 37],
+            [48, 18],
+          ].map(([x, y]) => (
+            <circle key={`${x}-${y}`} cx={x} cy={y} r="3.2" fill="currentColor" stroke="none" />
+          ))}
+        </svg>
+      );
+    case "arvore-decisao":
+      return (
+        <svg {...comum}>
+          <path d="M32 18L18 34M32 18L46 34M18 42L12 52M18 42L24 52M46 42L40 52M46 42L52 52" strokeWidth="1.8" />
+          <rect x="23" y="8" width="18" height="10" />
+          <rect x="10" y="34" width="16" height="8" />
+          <rect x="38" y="34" width="16" height="8" />
+          <circle cx="12" cy="54" r="3.5" fill="currentColor" stroke="none" />
+          <circle cx="24" cy="54" r="3.5" fill="currentColor" fillOpacity="0.35" stroke="none" />
+          <circle cx="40" cy="54" r="3.5" fill="currentColor" fillOpacity="0.35" stroke="none" />
+          <circle cx="52" cy="54" r="3.5" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "kmeans":
+      return (
+        <svg {...comum}>
+          <path d="M32 8v26M32 34L10 52M32 34L54 52" strokeDasharray="4 4" strokeWidth="1.6" />
+          <rect x="15" y="17" width="8" height="8" fill="currentColor" fillOpacity="0.25" />
+          <rect x="41" y="17" width="8" height="8" fill="currentColor" fillOpacity="0.25" />
+          <rect x="28" y="44" width="8" height="8" fill="currentColor" fillOpacity="0.25" />
+          {[
+            [11, 28],
+            [24, 13],
+            [44, 11],
+            [53, 27],
+            [23, 53],
+            [41, 52],
+          ].map(([x, y]) => (
+            <circle key={`${x}-${y}`} cx={x} cy={y} r="2.6" fill="currentColor" stroke="none" />
+          ))}
+        </svg>
+      );
     case "pixels":
       return (
         <svg {...comum}>

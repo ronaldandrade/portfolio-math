@@ -10,10 +10,12 @@ import {
   experimentosDa,
 } from "../components/lab/registry";
 
-const TAGS_LAB = ["Visão Computacional", "Agentes de IA"];
+const TAGS_LAB = ["Machine Learning", "Visão Computacional", "Agentes de IA"];
 
 /** Perguntas respondidas por artigos do blog (as dos experimentos vêm do registro). */
 const PERGUNTAS_ARTIGOS = [
+  { pergunta: "Como funciona um pipeline completo de Machine Learning?", slug: "fundamentos_machine_learning" },
+  { pergunta: "Por que florestas aleatórias generalizam melhor que uma árvore?", slug: "decisiontree" },
   { pergunta: "Como um detector acha objetos numa imagem?", slug: "reconhecimento_objetos_yolo" },
   { pergunta: "Detectar é o mesmo que contar?", slug: "contagem_carros_visao_computacional" },
   { pergunta: "Qual detector cabe numa GPU de 4 GB?", slug: "benchmark_detectores_objetos" },
@@ -49,26 +51,26 @@ export default function LaboratorioPage() {
             Laboratório do Rams.Log
           </p>
           <h1 className="text-4xl sm:text-5xl lg:text-6xl leading-[1.05] mb-6">
-            Como uma máquina aprende a ver — e a agir.
+            Como uma máquina aprende, vê e age.
           </h1>
           <p className="text-lg leading-relaxed text-muted-foreground max-w-[34rem] mb-8">
-            Aqui ficam os experimentos interativos que monto enquanto estudo: com foco em visão
-            computacional e uma trilha dedicada a agentes de IA, RAG e MCP. Cada experimento roda no
-            navegador e mostra a mecânica por trás.
+            Experimentos interativos que rodam no navegador e mostram a conta por trás: começando
+            pelos primeiros algoritmos de machine learning, passando por visão computacional e
+            chegando a agentes de IA, RAG e MCP.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
               href={`/laboratorio/${EXPERIMENTOS[0].slug}`}
               className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-5 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
             >
-              Começar por visão computacional
+              Começar pelos fundamentos de ML
               <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <a
-              href="#agentes"
+              href="#caminho"
               className="inline-flex items-center gap-2 border border-foreground px-5 py-3 text-sm font-semibold hover:bg-foreground hover:text-background transition-colors"
             >
-              Ver agentes, RAG e MCP
+              Ir para visão computacional
             </a>
           </div>
         </div>
@@ -173,8 +175,8 @@ export default function LaboratorioPage() {
         <div className="max-w-2xl mb-8">
           <h2 className="text-3xl md:text-4xl mb-3">Ou comece pela pergunta</h2>
           <p className="text-muted-foreground leading-relaxed">
-            Se você chegou com uma dúvida específica — de visão computacional ou de agentes de IA —
-            vá direto ao ponto.
+            Se você chegou com uma dúvida específica — de machine learning, visão computacional ou
+            agentes de IA — vá direto ao ponto.
           </p>
         </div>
         <ul className="grid gap-px bg-border border border-border sm:grid-cols-2 lg:grid-cols-3">
@@ -215,8 +217,8 @@ export default function LaboratorioPage() {
           <div className="max-w-2xl">
             <h2 className="text-3xl md:text-4xl mb-3">A teoria está no blog</h2>
             <p className="text-muted-foreground leading-relaxed">
-              Artigos publicados no Rams.Log sobre Visão Computacional e Agentes de IA, do mais
-              recente ao mais antigo.
+              Artigos publicados no Rams.Log sobre Machine Learning, Visão Computacional e Agentes
+              de IA, do mais recente ao mais antigo.
             </p>
           </div>
           <Link
