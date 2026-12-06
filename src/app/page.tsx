@@ -1,284 +1,214 @@
 import Link from "next/link";
-import Image from "next/image";
-import { ArrowRight, Play } from "lucide-react";
-import { getSortedPostsData, type PostMeta } from "@/lib/posts";
-import { getChannelVideos } from "@/lib/api";
+import { ArrowRight, ArrowUpRight, FlaskConical, Github, BookOpen } from "lucide-react";
+import { getSortedPostsData } from "@/lib/posts";
+import { FEATURED_PROJECTS } from "@/lib/projects";
+import { EXPERIMENTOS } from "./components/lab/registry";
+import ProjectEvidencePanel from "./components/home/ProjectEvidencePanel";
 
-const MESES = [
-  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+const GITHUB_URL = "https://github.com/ronaldandrade";
+
+const SPEC_ROWS = [
+  { label: "Foco", value: "Visão Computacional, Deep Learning e Dados" },
+  { label: "Formação", value: "Pós-graduação em Ciência de Dados e IA" },
+  { label: "Stack", value: "Python, PyTorch, OpenCV, Ultralytics, SQL" },
 ];
 
-const categoria = (post: PostMeta) => post.category ?? post.tags?.[0] ?? "Artigo";
-
-// Rótulo pequeno com traço, usado nos títulos da sidebar e no hero
-function Eyebrow({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="flex items-center gap-3 font-mono text-xs font-bold uppercase tracking-[0.25em] text-foreground">
-      <span className="h-[3px] w-5 bg-primary" aria-hidden="true" />
-      {children}
-    </h2>
-  );
-}
-
-function formatVideoDate(date: string) {
-  const parsed = new Date(date);
-  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
-}
-
-export default async function Home() {
-  const posts = getSortedPostsData();
-  const [destaque, ...demais] = posts;
-  const videos = await getChannelVideos(3);
-
-  // Tópicos: contagem de posts por tag, da mais usada para a menos
-  const contagemTags = new Map<string, number>();
-  posts.forEach((p) =>
-    p.tags?.forEach((t) => contagemTags.set(t, (contagemTags.get(t) ?? 0) + 1))
-  );
-  const topicos = [...contagemTags.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, 8);
-
-  // Arquivo: contagem de posts por mês (YYYY-MM), mais recente primeiro
-  const contagemMeses = new Map<string, number>();
-  posts.forEach((p) => {
-    const chave = p.date.slice(0, 7);
-    contagemMeses.set(chave, (contagemMeses.get(chave) ?? 0) + 1);
-  });
-  const arquivo = [...contagemMeses.entries()]
-    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .slice(0, 6);
+export default function Home() {
+  const totalPosts = getSortedPostsData().length;
+  const totalExperiments = EXPERIMENTOS.length;
+  const projectCount = FEATURED_PROJECTS.length;
 
   return (
-    <div className="w-full max-w-[1400px] mx-auto px-6 md:px-10 lg:grid lg:grid-cols-[minmax(0,1fr)_340px]">
-      {/* ===== Coluna principal ===== */}
-      <div className="lg:pr-10 lg:border-r border-border pb-16">
-        {/* Hero */}
-        <section className="pt-10 pb-10">
-          <p className="flex items-center gap-4 font-mono text-xs md:text-sm font-medium uppercase tracking-[0.3em] mb-5">
-            <span className="h-[3px] w-8 bg-primary" aria-hidden="true" />
-            Notas sobre matemática, dados, IA e outras coisas.
-          </p>
-          <p className="max-w-2xl text-base md:text-lg leading-relaxed text-muted-foreground">
-            Artigos, projetos e anotações sobre machine learning, visão
-            computacional, séries temporais e muito mais. Conteúdo técnico,
-            direto e com foco na prática.
-          </p>
-        </section>
+    <div className="home-bench w-full flex-grow flex flex-col">
+      <div className="w-full max-w-[1280px] mx-auto px-6 md:px-10">
+        <h1 className="sr-only">
+          Ronald Andrade — Portfólio de Visão Computacional, Dados e Inteligência Artificial
+        </h1>
 
-        {/* Destaque */}
-        {destaque && (
-          <Link
-            href={`/blog/${destaque.slug}`}
-            className="group grid md:grid-cols-2 gap-8 items-start pb-10"
+        {/* ===== 01. FICHA TÉCNICA ===== */}
+        <section className="py-10 md:py-14">
+          <aside
+            aria-label="Ficha técnica"
+            className="bench-visor mx-auto w-full max-w-3xl border border-border bg-card p-6 sm:p-7"
           >
-            <div className="relative aspect-[1.9/1] md:aspect-auto md:h-full md:min-h-[290px] bg-card overflow-hidden">
-              {destaque.cover ? (
-                <Image
-                  src={destaque.cover}
-                  alt=""
-                  fill
-                  priority
-                  sizes="(max-width: 768px) 100vw, 45vw"
-                  className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                />
-              ) : (
-                <div
-                  className="absolute inset-0 bg-[linear-gradient(hsl(var(--border))_1px,transparent_1px),linear-gradient(90deg,hsl(var(--border))_1px,transparent_1px)] bg-[size:28px_28px]"
-                  aria-hidden="true"
-                />
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center gap-3 font-mono text-xs uppercase tracking-wider mb-4">
-                <time dateTime={destaque.date} className="text-muted-foreground">
-                  {destaque.date}
-                </time>
-                <span className="text-muted-foreground">|</span>
-                <span className="font-bold text-primary">{categoria(destaque)}</span>
-              </div>
-              <h3 className="text-2xl md:text-3xl font-extrabold leading-tight mb-4 group-hover:text-primary transition-colors">
-                {destaque.title}
-              </h3>
-              <p className="text-muted-foreground leading-relaxed mb-6 line-clamp-5">
-                {destaque.description}
-              </p>
-              <span className="inline-flex items-center gap-3 text-sm font-medium">
-                <span className="border-b border-foreground pb-0.5">Ler artigo</span>
-                <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
+            <div className="mb-5 flex items-center justify-between border-b border-border pb-3">
+              <span className="bench-mono text-[11px] uppercase tracking-[0.18em] text-foreground">
+                Ficha técnica
+              </span>
+              <span className="bench-mono text-[11px] uppercase tracking-[0.16em] text-primary">
+                Portfólio · 2026
               </span>
             </div>
-          </Link>
-        )}
 
-        {/* Lista de artigos */}
-        <ul className="border-t border-border">
-          {demais.map((post) => (
-            <li key={post.slug} className="border-b border-border">
-              <Link
-                href={`/blog/${post.slug}`}
-                className="group grid md:grid-cols-[1fr_1fr_auto] gap-x-10 gap-y-3 items-center py-6 md:px-2"
-              >
-                <div>
-                  <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-wider mb-2">
-                    <time dateTime={post.date} className="text-muted-foreground">
-                      {post.date}
-                    </time>
-                    <span className="text-muted-foreground">|</span>
-                    <span className="font-bold text-primary">{categoria(post)}</span>
-                  </div>
-                  <h3 className="text-lg md:text-xl font-extrabold leading-snug group-hover:text-primary transition-colors">
-                    {post.title}
-                  </h3>
+            <dl className="divide-y divide-border/70 text-sm">
+              {SPEC_ROWS.map((row) => (
+                <div
+                  key={row.label}
+                  className="grid grid-cols-[92px_minmax(0,1fr)] gap-4 py-3 first:pt-0 last:pb-0"
+                >
+                  <dt className="bench-mono pt-0.5 text-xs uppercase tracking-[0.12em] text-muted-foreground">
+                    {row.label}
+                  </dt>
+                  <dd className="min-w-0 leading-snug text-foreground">{row.value}</dd>
                 </div>
-                <p className="text-sm leading-relaxed text-muted-foreground line-clamp-3">
-                  {post.description}
-                </p>
-                <ArrowRight
-                  size={18}
-                  className="hidden md:block text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-all"
-                  aria-hidden="true"
-                />
+              ))}
+            </dl>
+
+            {/* Atalhos discretos para o restante do ecossistema técnico */}
+            <div className="mt-6 grid grid-cols-3 gap-2 border-t border-border pt-4">
+              <Link
+                href="/blog"
+                className="group flex flex-col gap-1 border border-border bg-background/70 p-2.5 transition-colors duration-150 hover:border-foreground"
+              >
+                <span className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
+                  <BookOpen size={14} aria-hidden="true" />
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </span>
+                <span className="bench-mono text-[11px] text-foreground">
+                  Artigos ({totalPosts})
+                </span>
               </Link>
-            </li>
-          ))}
-        </ul>
 
-        <div className="pt-8">
-          <Link
-            href="/blog"
-            className="inline-flex items-center gap-3 text-sm font-medium"
-          >
-            <span className="border-b border-foreground pb-0.5">
-              Ver todos os artigos ({posts.length})
-            </span>
-            <ArrowRight size={16} />
-          </Link>
-        </div>
-      </div>
+              <Link
+                href="/laboratorio"
+                className="group flex flex-col gap-1 border border-border bg-background/70 p-2.5 transition-colors duration-150 hover:border-foreground"
+              >
+                <span className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
+                  <FlaskConical size={14} aria-hidden="true" />
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </span>
+                <span className="bench-mono text-[11px] text-foreground">
+                  Lab ({totalExperiments})
+                </span>
+              </Link>
 
-      {/* ===== Sidebar ===== */}
-      <aside className="lg:pl-8 pt-2 lg:pt-8 pb-16 space-y-12">
-        {/* Sobre */}
-        <section className="bg-card p-6">
-          <Eyebrow>Sobre o Rams.Log</Eyebrow>
-          <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
-            Este é o meu caderno de estudos sobre matemática, dados e
-            inteligência artificial. Aqui compartilho artigos, projetos e
-            anotações práticas do que venho aprendendo.
-          </p>
-          <Link
-            href="/sobre"
-            className="mt-5 inline-flex items-center gap-3 text-sm font-medium"
-          >
-            <span className="border-b border-foreground pb-0.5">Saiba mais</span>
-            <ArrowRight size={16} />
-          </Link>
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex flex-col gap-1 border border-border bg-background/70 p-2.5 transition-colors duration-150 hover:border-foreground"
+              >
+                <span className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
+                  <Github size={14} aria-hidden="true" />
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </span>
+                <span className="bench-mono text-[11px] text-foreground">GitHub</span>
+              </a>
+            </div>
+          </aside>
         </section>
 
-        {/* Tópicos */}
-        {topicos.length > 0 && (
-          <section>
-            <Eyebrow>Tópicos</Eyebrow>
-            <ul className="mt-5 flex flex-wrap gap-2">
-              {topicos.map(([tag, n]) => (
-                <li key={tag}>
-                  <Link
-                    href={`/blog?tag=${encodeURIComponent(tag)}`}
-                    className="block bg-card px-3 py-2 text-xs text-muted-foreground hover:text-primary transition-colors"
-                  >
-                    {tag} ({n})
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {/* Vídeos recentes */}
-        {videos.length > 0 && (
-          <section>
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-3 font-mono text-xs font-bold uppercase tracking-[0.25em]">
-                <span className="grid h-5 w-6 place-items-center bg-primary text-primary-foreground" aria-hidden="true">
-                  <Play size={10} fill="currentColor" />
-                </span>
-                Vídeos recentes
-              </h2>
-              <Link
-                href="/conteudos"
-                className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-primary transition-colors"
-              >
-                <span className="border-b border-current">Ver todos</span>
-                <ArrowRight size={12} />
-              </Link>
+        {/* ===== 02. PROJETOS EM DESTAQUE ===== */}
+        <section id="projetos" className="scroll-mt-24 border-t border-rule pt-12 pb-20">
+          <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="bench-mono mb-2 text-xs uppercase tracking-[0.2em] text-primary">
+                01 · Projetos em destaque
+              </p>
+              <h2 className="text-3xl md:text-4xl">Trabalhos selecionados</h2>
+              <p className="mt-2.5 text-base leading-relaxed text-muted-foreground">
+                Estudos completos em visão computacional com dados reais, protocolo documentado e
+                análise crítica das limitações.
+              </p>
             </div>
+            <p className="bench-mono text-xs uppercase tracking-[0.16em] text-muted-foreground">
+              {projectCount} {projectCount === 1 ? "projeto" : "projetos"} · Visão Computacional
+            </p>
+          </div>
 
-            <ul className="mt-5 space-y-4">
-              {videos.map((video) => (
-                <li key={video.id}>
-                  <Link
-                    href={video.watchUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group grid grid-cols-[148px_1fr] gap-4 items-start"
-                  >
-                    <div className="relative aspect-video bg-card overflow-hidden">
-                      {video.thumb && (
-                        <Image
-                          src={video.thumb}
-                          alt=""
-                          fill
-                          sizes="148px"
-                          className="object-cover"
-                        />
-                      )}
-                      <span className="absolute bottom-1.5 right-1.5 grid h-5 w-5 place-items-center rounded-sm bg-black/70 text-white" aria-hidden="true">
-                        <Play size={9} fill="currentColor" />
-                      </span>
+          <div className="space-y-8">
+            {FEATURED_PROJECTS.map((project) => (
+              <article
+                key={project.slug}
+                className="grid border border-border bg-card lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]"
+              >
+                {/* Lado esquerdo: problema -> abordagem -> resultado */}
+                <div className="flex min-w-0 flex-col justify-between p-6 sm:p-8">
+                  <div>
+                    <div className="bench-mono mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+                      <span className="text-primary">Projeto {project.number}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{project.year}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{project.domain}</span>
                     </div>
-                    <div>
-                      <h3 className="font-sans text-[13px] font-semibold leading-snug tracking-normal group-hover:text-primary transition-colors line-clamp-3">
-                        {video.title}
-                      </h3>
-                      <time className="mt-2 block font-mono text-[11px] text-muted-foreground">
-                        {formatVideoDate(video.publishedAt)}
-                      </time>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
 
-        {/* Arquivo */}
-        {arquivo.length > 0 && (
-          <section>
-            <Eyebrow>Arquivo</Eyebrow>
-            <ul className="mt-4">
-              {arquivo.map(([chave, n]) => {
-                const [ano, mes] = chave.split("-");
-                return (
-                  <li key={chave}>
+                    <h3 className="mb-5 text-2xl leading-snug sm:text-[1.75rem]">
+                      {project.title}
+                    </h3>
+
+                    <dl className="space-y-3 text-sm leading-relaxed">
+                      <div className="grid grid-cols-1 gap-1 sm:grid-cols-[96px_minmax(0,1fr)] sm:gap-3">
+                        <dt className="bench-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground sm:pt-0.5">
+                          Problema
+                        </dt>
+                        <dd className="text-muted-foreground">{project.problem}</dd>
+                      </div>
+                      <div className="grid grid-cols-1 gap-1 sm:grid-cols-[96px_minmax(0,1fr)] sm:gap-3">
+                        <dt className="bench-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground sm:pt-0.5">
+                          Abordagem
+                        </dt>
+                        <dd className="text-muted-foreground">{project.approach}</dd>
+                      </div>
+                      <div className="grid grid-cols-1 gap-1 sm:grid-cols-[96px_minmax(0,1fr)] sm:gap-3">
+                        <dt className="bench-mono text-[11px] uppercase tracking-[0.14em] text-foreground sm:pt-0.5">
+                          Resultado
+                        </dt>
+                        <dd className="text-foreground">{project.result}</dd>
+                      </div>
+                    </dl>
+
+                    {/* Faixa de métricas chave */}
+                    <dl className="mt-6 grid grid-cols-1 gap-px border border-border bg-border sm:grid-cols-3">
+                      {project.metrics.map((m) => (
+                        <div key={m.label} className="bg-background/75 px-3.5 py-3">
+                          <dt className="bench-mono text-base font-semibold text-foreground">
+                            {m.value}
+                          </dt>
+                          <dd className="mt-0.5 text-xs text-muted-foreground">{m.label}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+
+                  {/* Rodapé do card: stack e ação */}
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
+                    <ul className="flex flex-wrap gap-1.5" aria-label="Tecnologias utilizadas">
+                      {project.stack.map((tech) => (
+                        <li
+                          key={tech}
+                          className="bench-mono border border-border bg-background/70 px-2 py-1 text-[11px] text-muted-foreground"
+                        >
+                          {tech}
+                        </li>
+                      ))}
+                    </ul>
+
                     <Link
-                      href={`/blog?mes=${chave}`}
-                      className="flex items-center justify-between py-2 text-sm text-muted-foreground hover:text-primary transition-colors"
+                      href={project.articleHref}
+                      className="group inline-flex shrink-0 items-center gap-2 border border-foreground/30 bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors duration-150 hover:border-foreground hover:text-primary"
                     >
-                      <span>
-                        {MESES[Number(mes) - 1]} {ano} ({n})
-                      </span>
-                      <ArrowRight size={14} aria-hidden="true" />
+                      <span>{project.articleLabel}</span>
+                      <ArrowRight
+                        size={15}
+                        aria-hidden="true"
+                        className="transition-transform duration-150 group-hover:translate-x-0.5"
+                      />
                     </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-      </aside>
+                  </div>
+                </div>
+
+                {/* Lado direito: painel demonstrativo com interatividade leve */}
+                <ProjectEvidencePanel
+                  kind={project.evidenceKind}
+                  cover={project.cover}
+                  coverAlt={project.coverAlt}
+                />
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
