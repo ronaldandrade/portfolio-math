@@ -1,8 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
 import AgentLoopLab from "./AgentLoopLab";
+import AttentionLab from "./AttentionLab";
+import BackpropLab from "./BackpropLab";
 import CameraLab from "./CameraLab";
 import ConvolutionLab from "./ConvolutionLab";
 import DecisionTreeLab from "./DecisionTreeLab";
+import DiffusionLab from "./DiffusionLab";
 import GradientLab from "./GradientLab";
 import IouLab from "./IouLab";
 import KMeansLab from "./KMeansLab";
@@ -12,12 +15,15 @@ import NeuralLab from "./NeuralLab";
 import PcaLab from "./PcaLab";
 import RagLab from "./RagLab";
 
-export type TrilhaId = "ml" | "visao" | "agentes";
+export type TrilhaId = "ml" | "dl" | "visao" | "agentes";
 
 export type EtapaId =
   | "regressao"
   | "arvores"
   | "agrupamento"
+  | "backprop"
+  | "atencao"
+  | "geracao"
   | "captura"
   | "filtros"
   | "representacao"
@@ -67,6 +73,14 @@ export const TRILHAS: Trilha[] = [
       "O ponto de partida antes das redes profundas: prever um número com uma reta, classificar com cortes ortogonais e encontrar grupos em dados sem rótulo.",
   },
   {
+    id: "dl",
+    ancora: "deep-learning",
+    nome: "Deep Learning",
+    titulo: "Como redes profundas aprendem e geram",
+    resumo:
+      "Os três mecanismos que sustentam as arquiteturas modernas: propagação do erro pela regra da cadeia, autoatenção em Transformers e geração por Difusão e Flow Matching.",
+  },
+  {
     id: "visao",
     ancora: "caminho",
     nome: "Visão computacional",
@@ -106,6 +120,27 @@ export const ETAPAS: Etapa[] = [
     nome: "Agrupamento",
     resumo: "Descobrir estrutura em dados sem rótulos por distância.",
     posts: ["fundamentos_machine_learning"],
+  },
+  {
+    id: "backprop",
+    trilha: "dl",
+    nome: "Backpropagation",
+    resumo: "Propaga derivadas locais da perda até cada peso pela regra da cadeia.",
+    posts: ["redes_neurais_profundas", "calculo_deep_learning"],
+  },
+  {
+    id: "atencao",
+    trilha: "dl",
+    nome: "Autoatenção",
+    resumo: "Cada token pondera o contexto inteiro via produto escalar QKᵀ e softmax.",
+    posts: ["como_ia_cria_imagens_e_videos", "algebralinear"],
+  },
+  {
+    id: "geracao",
+    trilha: "dl",
+    nome: "Modelos generativos",
+    resumo: "Transformar ruído gaussiano em estrutura por caminhos curvos ou retos.",
+    posts: ["como_ia_cria_imagens_e_videos"],
   },
   {
     id: "captura",
@@ -233,6 +268,70 @@ export const EXPERIMENTOS: Experimento[] = [
         <p>
           Observe a inércia cair a cada passo e teste novas inicializações para ver como o ponto de
           partida pode mudar o resultado final.
+        </p>
+      </>
+    ),
+  },
+  {
+    slug: "backpropagation",
+    etapa: "backprop",
+    titulo: "Backpropagation e ativação",
+    pergunta: "Como o erro volta pelas camadas para corrigir cada peso?",
+    resumo: "Inspecione forward, backward, regra da cadeia e saturação da Sigmoide vs. ReLU passo a passo.",
+    Componente: BackpropLab,
+    intro: (
+      <>
+        <p>
+          Uma rede neural aprende medindo o erro na saída e enviando esse sinal de volta camada por
+          camada pela regra da cadeia. Cada peso recebe uma parcela proporcional à derivada local
+          do caminho até a perda.
+        </p>
+        <p>
+          Compare Sigmoide, Tanh e ReLU — e clique em testar saturação para ver o gradiente quase
+          sumir antes de chegar ao peso <span className="lab-mono text-foreground">w₁</span>.
+        </p>
+      </>
+    ),
+  },
+  {
+    slug: "atencao",
+    etapa: "atencao",
+    titulo: "Autoatenção (Transformers)",
+    pergunta: "Como um Transformer decide quais tokens importam entre si?",
+    resumo: "Explore arcos de atenção, a matriz QKᵀ/√dₖ, temperatura e a máscara causal dos LLMs.",
+    Componente: AttentionLab,
+    intro: (
+      <>
+        <p>
+          No bloco de autoatenção, cada token gera uma consulta (Query) e compara seu produto
+          escalar com as chaves (Keys) de toda a frase. O softmax transforma esses scores em pesos
+          que somam 100%.
+        </p>
+        <p>
+          Troque entre atenção bidirecional (encoder) e máscara causal (decoder) e clique nos
+          tokens para ver como pronomes e palavras ambíguas puxam contexto.
+        </p>
+      </>
+    ),
+  },
+  {
+    slug: "difusao",
+    etapa: "geracao",
+    titulo: "Difusão vs. Flow Matching",
+    pergunta: "Como um modelo transforma ruído puro em estrutura?",
+    resumo: "Compare trajetórias curvas (difusão) e retas (Flow Matching) variando os passos de amostragem N.",
+    Componente: DiffusionLab,
+    intro: (
+      <>
+        <p>
+          Modelos generativos modernos aprendem a reverter a corrupção de dados em ruído gaussiano.
+          Na difusão clássica, o caminho do ruído ao dado faz curva; no Flow Matching, a rede
+          aprende a seguir linhas retas com velocidade constante.
+        </p>
+        <p>
+          Mantenha <span className="lab-mono text-foreground">N = 4</span> passos e alterne entre
+          os dois métodos para ver por que trajetórias retas suportam passos largos sem distorcer a
+          forma final.
         </p>
       </>
     ),
@@ -499,6 +598,44 @@ export function Glifo({ slug, className = "" }: { slug: string; className?: stri
             [53, 27],
             [23, 53],
             [41, 52],
+          ].map(([x, y]) => (
+            <circle key={`${x}-${y}`} cx={x} cy={y} r="2.6" fill="currentColor" stroke="none" />
+          ))}
+        </svg>
+      );
+    case "backpropagation":
+      return (
+        <svg {...comum}>
+          <rect x="6" y="20" width="12" height="24" />
+          <rect x="26" y="20" width="12" height="24" fill="currentColor" fillOpacity="0.18" />
+          <rect x="46" y="20" width="12" height="24" />
+          <path d="M18 27h8M38 27h8M41 23l5 4-5 4" strokeWidth="2" />
+          <path d="M46 39h-8M26 39h-8M23 35l-5 4 5 4" strokeDasharray="3 2" strokeWidth="2" />
+        </svg>
+      );
+    case "atencao":
+      return (
+        <svg {...comum}>
+          <path d="M14 22Q32 4 50 22" strokeWidth="2.2" />
+          <path d="M14 22Q23 12 32 22" strokeWidth="1.6" strokeOpacity="0.6" />
+          <rect x="10" y="26" width="44" height="30" />
+          <path d="M24 26v30M39 26v30M10 36h44M10 46h44" strokeWidth="1.4" />
+          <rect x="39" y="26" width="15" height="10" fill="currentColor" stroke="none" />
+          <rect x="24" y="36" width="15" height="10" fill="currentColor" fillOpacity="0.45" stroke="none" />
+          <rect x="10" y="46" width="14" height="10" fill="currentColor" fillOpacity="0.25" stroke="none" />
+        </svg>
+      );
+    case "difusao":
+      return (
+        <svg {...comum}>
+          <circle cx="44" cy="32" r="13" />
+          <path d="M12 16l22 7M10 32h21M14 48l20-7" strokeWidth="1.8" strokeDasharray="3 3" />
+          {[
+            [11, 16],
+            [9, 32],
+            [13, 48],
+            [18, 24],
+            [17, 40],
           ].map(([x, y]) => (
             <circle key={`${x}-${y}`} cx={x} cy={y} r="2.6" fill="currentColor" stroke="none" />
           ))}

@@ -48,6 +48,7 @@ Recrutadores (técnicos e de RH) e lideranças de engenharia/dados/IA.
 - 2026-12-06 — Primeira dobra simplificada a pedido do autor: removidos o bloco de texto/botões do Hero e a linha `Trajetória` da Ficha técnica, mantendo apenas a Ficha técnica (`Foco`, `Formação`, `Stack` + atalhos) antes dos projetos.
 - 2026-12-06 — Rams.Lab (`/laboratorio`) estruturado em múltiplas trilhas (`TRILHAS`), mantendo Visão Computacional como foco principal (Trilha 01) e adicionando a Trilha 02 **Agentes de IA** com 3 experimentos interativos (`ciclo-agente`, `rag` e `mcp`) usando o mesmo sistema visual (`shared.tsx`, `useLabPalette`, KaTeX e glifos 64×64).
 - 2026-12-06 — Adicionada a trilha **Machine Learning** como Trilha 01 (ponto de entrada do Rams.Lab, antes de Visão Computacional e Agentes de IA) com 3 experimentos clássicos: `regressao-linear`, `arvore-decisao` e `kmeans`, ligados aos artigos `fundamentos_machine_learning` e `decisiontree`.
+- 2026-12-08 — Adicionada a trilha **Deep Learning** como Trilha 02 (entre Machine Learning e Visão Computacional) com 3 experimentos interativos (`backpropagation`, `atencao` e `difusao`), evitando duplicar `gradiente`/`rede-neural` e conectando aos artigos `redes_neurais_profundas`, `calculo_deep_learning` e `como_ia_cria_imagens_e_videos`.
 
 ## Open questions
 - Adicionar foto pessoal no Hero no futuro? (atualmente sem foto, usando composição tipográfica + ficha técnica com marcas de visor).

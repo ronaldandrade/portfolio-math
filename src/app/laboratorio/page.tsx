@@ -10,12 +10,13 @@ import {
   experimentosDa,
 } from "../components/lab/registry";
 
-const TAGS_LAB = ["Machine Learning", "Visão Computacional", "Agentes de IA"];
+const TAGS_LAB = ["Machine Learning", "Deep Learning", "Visão Computacional", "Agentes de IA"];
 
 /** Perguntas respondidas por artigos do blog (as dos experimentos vêm do registro). */
 const PERGUNTAS_ARTIGOS = [
   { pergunta: "Como funciona um pipeline completo de Machine Learning?", slug: "fundamentos_machine_learning" },
   { pergunta: "Por que florestas aleatórias generalizam melhor que uma árvore?", slug: "decisiontree" },
+  { pergunta: "Como o Flow Matching mudou a geração de imagens e vídeos?", slug: "como_ia_cria_imagens_e_videos" },
   { pergunta: "Como um detector acha objetos numa imagem?", slug: "reconhecimento_objetos_yolo" },
   { pergunta: "Detectar é o mesmo que contar?", slug: "contagem_carros_visao_computacional" },
   { pergunta: "Qual detector cabe numa GPU de 4 GB?", slug: "benchmark_detectores_objetos" },
@@ -54,9 +55,9 @@ export default function LaboratorioPage() {
             Como uma máquina aprende, vê e age.
           </h1>
           <p className="text-lg leading-relaxed text-muted-foreground max-w-[34rem] mb-8">
-            Experimentos interativos que rodam no navegador e mostram a conta por trás: começando
-            pelos primeiros algoritmos de machine learning, passando por visão computacional e
-            chegando a agentes de IA, RAG e MCP.
+            Experimentos interativos que rodam no navegador e mostram a conta por trás: dos
+            primeiros algoritmos de machine learning ao deep learning, visão computacional e
+            agentes de IA.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
@@ -175,8 +176,8 @@ export default function LaboratorioPage() {
         <div className="max-w-2xl mb-8">
           <h2 className="text-3xl md:text-4xl mb-3">Ou comece pela pergunta</h2>
           <p className="text-muted-foreground leading-relaxed">
-            Se você chegou com uma dúvida específica — de machine learning, visão computacional ou
-            agentes de IA — vá direto ao ponto.
+            Se você chegou com uma dúvida específica — de machine learning, deep learning, visão
+            computacional ou agentes de IA — vá direto ao ponto.
           </p>
         </div>
         <ul className="grid gap-px bg-border border border-border sm:grid-cols-2 lg:grid-cols-3">
@@ -217,8 +218,8 @@ export default function LaboratorioPage() {
           <div className="max-w-2xl">
             <h2 className="text-3xl md:text-4xl mb-3">A teoria está no blog</h2>
             <p className="text-muted-foreground leading-relaxed">
-              Artigos publicados no Rams.Log sobre Machine Learning, Visão Computacional e Agentes
-              de IA, do mais recente ao mais antigo.
+              Artigos publicados no Rams.Log sobre Machine Learning, Deep Learning, Visão
+              Computacional e Agentes de IA, do mais recente ao mais antigo.
             </p>
           </div>
           <Link
