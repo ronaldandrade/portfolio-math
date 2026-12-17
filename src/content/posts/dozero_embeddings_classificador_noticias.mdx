@@ -1,0 +1,334 @@
+---
+title: "DoZero na prática: embeddings minúsculos em português contra TF-IDF e BERTimbau em um classificador de notícias"
+date: "2026-12-15"
+description: "Uma dissecação matemática do paper DoZero (encoders de 1,5M a 37,5M treinados do zero com MoE e destilação) e o que aconteceu quando testei os modelos contra TF-IDF e BERTimbau sob bootstrap e teste de McNemar."
+tags: ["NLP", "Embeddings", "Machine Learning", "DoZero", "Português"]
+author: "Ronald Andrade"
+cover: "/imagens/dozero_noticias_benchmark.png"
+readingTime: "24 min"
+difficulty: "intermediate"
+---
+
+Quem monta um pipeline de classificação de texto em português sem GPU dedicada na nuvem quase sempre esbarra na mesma escolha desconfortável. De um lado estão os vetorizadores lexicais clássicos, como o **TF-IDF**, que rodam em milissegundos na CPU, mas tropeçam na primeira palavra fora do vocabulário de treino. Do outro estão os Transformers tradicionais, como o **BERTimbau** (`110M` de parâmetros) ou o `multilingual-e5-small` (`118M`), que capturam contexto semântico, mas cobram caro em memória, latência em CPU e risco de sobreajuste quando o conjunto rotulado é pequeno.
+
+Em dezembro de 2026, um artigo publicado por Tardelli Ronan Coelho Stekel (IFSP) atacou exatamente esse vazio: **DoZero: Tiny Portuguese Embedding Models Trained from Scratch** (`arXiv:2612.13444`). A pergunta do trabalho é direta: até onde vai um encoder de texto minúsculo (`1,5M`, `7,5M` e `37,5M` de parâmetros), inicializado com pesos totalmente aleatórios e treinado em uma única GPU, usando destilação de conhecimento moderna e dados sintéticos filtrados?
+
+Como venho evoluindo um projeto próprio de classificação de sentimento em notícias econômicas (comparando pipelines com TF-IDF e ajuste fino do BERTimbau), resolvi abrir a matemática do paper e colocar os modelos `DoZero-1.5M` e `DoZero-7.5M` na mesma bancada de testes, sem vazamento de dados, com intervalos de confiança via *bootstrap* e teste de significância de McNemar. Os resultados derrubaram algumas intuições minhas sobre quando vale a pena ajustar dezenas de milhões de parâmetros e mostraram onde está o verdadeiro gargalo de um classificador com poucos rótulos.
+
+## 1. O que o paper DoZero faz de diferente
+
+A receita padrão para criar modelos pequenos de *embeddings* sempre foi podar ou destilar a partir de um modelo menor já pré-treinado com modelagem de linguagem mascarada (MLM). O DoZero descarta pesos pré-treinados no estudante e parte do zero, reutilizando uma espinha dorsal bidirecional estilo **ModernBERT** (*pre-norm*, RoPE e *Grouped-Query Attention*) combinada com três decisões arquiteturais pensadas para orçamentos minúsculos de parâmetros.
+
+| Variante | Parâmetros totais | Ativos por token (esparso) | Camadas $\times d$ | Heads / KV | Experts roteados | Código $k$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **DoZero-1.5M** | 1,50M | 0,91M | $2 \times 128$ | 2 / 1 | $8 \times 128$, top-2 | 32 |
+| **DoZero-7.5M** | 7,54M | 4,01M | $6 \times 256$ | 4 / 2 | $8 \times 128$, top-2 | 64 |
+| **DoZero-37.5M** | 37,59M | 10,71M | $8 \times 400$ | 8 / 4 | $16 \times 200$, top-2 | 64 |
+
+### Embeddings de entrada fatorados
+
+Em um Transformer convencional de dimensão oculta $d$ e vocabulário $V$, a matriz de entrada custa $V \times d$ parâmetros. Para um modelo de `110M` de parâmetros isso é detalhe; para um modelo de `1,5M` ou `7,5M`, é um desastre. Mesmo com um tokenizador Unigram enxuto de português com $V = 16.002$ tokens (normalizado em NFC, em minúsculas e preservando acentos), uma tabela direta em $d = 256$ consumiria `4,10M` de parâmetros, mais da metade do `DoZero-7.5M` inteiro antes mesmo da primeira camada de atenção.
+
+O DoZero fatora essa entrada: cada token $w$ recebe um código denso pequeno $\mathbf{c}_w \in \mathbb{R}^k$ ($k \in \{32, 64\}$), projetado para a dimensão do modelo por uma matriz compartilhada $W_e \in \mathbb{R}^{d \times k}$ seguida de normalização de camada:
+
+$$
+\mathbf{x}_w = \operatorname{LN}(W_e \mathbf{c}_w)
+$$
+
+O custo paramétrico cai de $V d$ para $V k + d k$. No modelo de `7,5M`, a tabela encolhe de `4,10M` para `1,04M` de parâmetros, liberando orçamento para as camadas onde acontece a composição semântica de fato.
+
+### Camadas Mixture-of-Experts (MoE) com expert compartilhado
+
+Em vez de um bloco *feed-forward* denso tradicional, cada camada usa uma estrutura **Mixture-of-Experts**: $E$ especialistas roteados mais um especialista fixo compartilhado ($f_{\text{shared}}$). Cada especialista é uma unidade GELU com porta:
+
+$$
+f(\mathbf{x}) = W_{\text{down}}\big(\operatorname{GELU}(W_{\text{gate}}\mathbf{x}) \odot W_{\text{up}}\mathbf{x}\big)
+$$
+
+Um roteador linear calcula as probabilidades sobre os $E$ especialistas, seleciona os dois maiores por token ($\operatorname{TopK}_2$) e renormaliza seus pesos:
+
+$$
+\mathbf{g} = \operatorname{softmax}(W_r \mathbf{x}), \qquad \mathcal{T} = \operatorname{TopK}_2(\mathbf{g}), \qquad \operatorname{MoE}(\mathbf{x}) = f_{\text{shared}}(\mathbf{x}) + \sum_{e \in \mathcal{T}} \frac{g_e}{\sum_{e' \in \mathcal{T}} g_{e'}} f_e(\mathbf{x})
+$$
+
+Durante o treino, uma perda auxiliar $\mathcal{L}_{\text{aux}}$ combina balanceamento de carga (peso $5 \times 10^{-2}$) e *router z-loss* (peso $5 \times 10^{-3}$) para evitar que o roteador colapse em um único caminho. Na inferência em CPU, passagens longas ($\ge 384$ tokens) executam apenas os dois especialistas escolhidos, enquanto entradas curtas (como manchetes isoladas) e a exportação ONNX rodam o grafo denso para evitar o custo de indexação dinâmica.
+
+### Um único backbone, duas visões de saída
+
+Talvez a escolha mais elegante do paper seja fazer o mesmo encoder servir duas representações simultâneas a partir dos estados ocultos finais $\mathbf{h}_1, \dots, \mathbf{h}_n \in \mathbb{R}^d$ e da máscara de atenção $m_i \in \{0, 1\}$:
+
+1. **Visão de vetor único (*single-vector*):** média mascarada normalizada na esfera unitária $L_2$, sem exigir prefixos de instrução, desenhada para classificação, agrupamento e similaridade textual:
+
+$$
+\bar{\mathbf{h}} = \frac{\sum_{i=1}^{n} m_i \mathbf{h}_i}{\sum_{i=1}^{n} m_i}, \qquad \mathbf{v} = \frac{\bar{\mathbf{h}}}{\|\bar{\mathbf{h}}\|_2}
+$$
+
+2. **Visão multivetorial (*late interaction* / MaxSim):** uma projeção linear $W_c \in \mathbb{R}^{128 \times d}$ normalizada por token, $\mathbf{q}_i = W_c \mathbf{h}_i / \|W_c \mathbf{h}_i\|_2$, ao estilo ColBERT. Consultas recebem o marcador `[Q]` (com expansão para 32 tokens) e documentos recebem `[D]`, pontuados pela soma das similaridades máximas token a token:
+
+$$
+s(q, p) = \sum_{i \in q} \max_{j \in p} \mathbf{q}_i^\top \mathbf{p}_j
+$$
+
+Em modelos minúsculos, espremer um parágrafo de 130 tokens em um único vetor de 128 dimensões inevitavelmente apaga nomes próprios e termos exatos. A visão MaxSim preserva os vetores por token para tarefas de busca (saltando de `40,0` para `50,2` em *retrieval* no modelo de `1,5M`, ao custo de ocupar cerca de `33 kB` por passagem no índice contra `0,5 kB` do vetor único no `7,5M`), enquanto a visão *single-vector* entrega um vetor compacto pronto para um classificador linear.
+
+## 2. Como treinar do zero sem pré-treino: destilação relacional e filtro round-trip
+
+Se o estudante começa com pesos aleatórios e nunca fez modelagem de linguagem mascarada, de onde vem o conhecimento linguístico do português? De um pipeline de dois estágios apoiado em professores grandes e filtragem estrita.
+
+### Estágio 1: copiando as coordenadas e a vizinhança do professor
+
+Sobre um corpus descontaminado contra as 21 tarefas do MTEB-BR (`600k` passagens do FineWeb-2 em português com até 100 palavras, `200k` sentenças curtas e `117.495` pares positivos), o autor extraiu os vetores $\mathbf{t}_i \in \mathbb{R}^{4096}$ do professor `Qwen3-Embedding-8B`. Como o estudante produz vetores em $\mathbb{R}^d$ ($d \ll 4096$), uma matriz auxiliar $P \in \mathbb{R}^{4096 \times d}$ (descartada após o treino) alinha as direções absolutas:
+
+$$
+\mathcal{L}_{\text{dist}} = \frac{1}{B} \sum_{i=1}^{B} 2\big(1 - \cos(P \mathbf{v}_i, \mathbf{t}_i)\big)
+$$
+
+Só que alinhar coordenadas através de $P$ não garante que a geometria interna sobreviva quando $P$ é jogada fora. O ingrediente decisivo do Estágio 1 (com peso 4 na perda total) é a **destilação relacional em lote**: forçar as distribuições de similaridade par a par dentro do lote, medidas diretamente no espaço nativo $\mathbb{R}^d$ do estudante, a imitarem a vizinhança do professor com temperatura $\tau = 0{,}1$:
+
+$$
+\pi_i^t = \operatorname{softmax}_j\!\left(\frac{\mathbf{t}_i^\top \mathbf{t}_j}{\tau}\right), \qquad \pi_i^s = \operatorname{softmax}_j\!\left(\frac{\mathbf{v}_i^\top \mathbf{v}_j}{\tau}\right), \qquad \mathcal{L}_{\text{rel}} = \frac{1}{B} \sum_{i=1}^{B} \operatorname{KL}(\pi_i^t \parallel \pi_i^s)
+$$
+
+Somada a uma perda contrastiva *Multiple Negatives Ranking Loss* ($\mathcal{L}_{\text{mnrl}}$, com escala $\sigma = 20$ nos pares positivos) e à perda do roteador MoE, a função objetivo do primeiro estágio é:
+
+$$
+\mathcal{L}_1 = \mathcal{L}_{\text{dist}} + 4\,\mathcal{L}_{\text{rel}} + 0{,}3\,\mathcal{L}_{\text{mnrl}} + \mathcal{L}_{\text{aux}}
+$$
+
+Em `15%` das entradas, os acentos são removidos durante o treino para tornar o encoder robusto a texto real da web escrito sem diacríticos.
+
+### Estágio 2: consultas sintéticas com consistência round-trip e treino conjunto
+
+Para ensinar busca e *reranking* sem degradar o vetor único, o LLM `Qwen4-35B-A3B` sintetizou consultas tipadas para as passagens do corpus. Em vez de confiar cegamente no texto gerado, o paper aplica um filtro de **consistência round-trip**: uma consulta sintética $q$ gerada para a passagem $p$ só entra no dataset se o próprio professor `8B` colocar $p$ entre os três primeiros lugares ao buscar sobre todas as `600k` passagens do corpus $\mathcal{C}$:
+
+$$
+\operatorname{rank}(p \mid q;\, \mathcal{C}) \le 3, \quad \text{ordenado por } \cos(\mathbf{t}_q, \mathbf{t}_{p'}), \; p' \in \mathcal{C}
+$$
+
+Os candidatos seguintes até o top-64 do professor servem como fonte de *hard negatives* graduados, mascarando falsos negativos que tenham similaridade acima de `95%` da passagem positiva. No Estágio 2, a rede minimiza simultaneamente $\mathcal{L}_2 = \mathcal{L}_1 + \mathcal{L}_{\text{mv}} + \mathcal{L}_{\text{kd}}$ (combinando a perda contrastiva MaxSim e a destilação de um professor ColBERT com temperatura calibrada por igualdade de entropia). Manter $\mathcal{L}_1$ ligada evita o esquecimento catastrófico: nos testes preliminares do autor, ajustar uma visão sem a outra derrubava a busca de `47,5` para `41,4`.
+
+No benchmark **MTEB-BR** (21 tarefas nativas em português), `DoZero-1.5M` (`48,6` macro) e `DoZero-7.5M` (`50,0` macro) superaram todos os modelos abaixo de `97M` de parâmetros do ranking público, codificando passagens em CPU até `18` vezes mais rápido que o `multilingual-e5-small`. Além dos números principais, três ablações do paper merecem atenção:
+
+1. **Partir de pesos pré-treinados não melhorou o vetor único:** iniciar do zero empatou com iniciar de um checkpoint `MoEdernColBERT-1.5M` pré-treinado.
+2. **Professor grande demais pode atrapalhar (*capacity gap*):** destilar o modelo de `1,5M` a partir de um professor ColBERT `400` vezes maior reduziu a perda de treino, mas piorou a generalização em busca em cerca de 3 pontos.
+3. **O gargalo de escala foi o sinal de supervisão, não o número de parâmetros:** multiplicar o modelo por cinco (`7,5M` para `37,5M`) rendeu apenas `+1,1` ponto macro. Em busca MaxSim os estudantes já atingem `91%` a `97%` do professor, enquanto em classificação de pares e STS estacionam entre `67%` e `78%` porque passagens aleatórias da web raramente contêm pares quase idênticos com inversão lógica (paráfrase contra contradição).
+
+## 3. Levando o DoZero para o meu classificador de notícias
+
+Números de benchmark agregado são ótimos para triagem, mas todo projeto real tem suas próprias cicatrizes. No meu projeto de classificação de notícias econômicas em português, venho trabalhando sobre uma base coletada de portais (`noticias.csv`), composta por **845 notícias**: **200 rotuladas manualmente** em esquema binário (`108` Positivas e `92` Negativas) e **645 ainda sem rótulo**.
+
+Eu tinha duas pontas abertas que queria confrontar com o DoZero sob exatamente a mesma régua estatística:
+
+- **Os baselines lexicais com TF-IDF:** um pipeline clássico `TF-IDF + LinearSVC` (1.000 *features* unigrama) e uma versão reforçada `TF-IDF + Regressão Logística` com unigramas e bigramas (`max_features=3000`, `sublinear_tf=True` e busca de hiperparâmetros interna). Nos meus testes anteriores, o TF-IDF ia bem em jargões frequentes (*"dólar cai"*, *"inflação recua"*), mas ficava vendido diante de vocabulário fora de domínio (OOV), como uma manchete sobre recorde de *"deportações"* nos EUA que caía praticamente em cara ou coroa (`p = 0,491`).
+- **O ajuste fino de um Transformer completo (`BERTimbau`):** o `neuralmind/bert-base-portuguese-cased`, com `110M` de parâmetros. Para não decorar um treino de apenas 160 frases, congelei a camada de embeddings e os blocos `0` a `5`, ajustando os blocos `6` a `11` mais a cabeça linear (cerca de `42,5M` de parâmetros treináveis) com `AdamW` ($\text{lr} = 3 \times 10^{-5}$, *warmup* linear de `10%`, 4 épocas, lote 16 e perda ponderada por classe).
+
+Minha hipótese inicial era que extrair os vetores congelados do `DoZero-1.5M` (`128`-D) e do `DoZero-7.5M` (`256`-D) via ONNX em CPU e treinar uma `LogisticRegressionCV` em cima resolveria os casos fora de vocabulário do TF-IDF sem pagar o peso computacional nem a instabilidade de ajustar o BERTimbau em poucos dados.
+
+### Implementando o encoder ONNX sem vazamento de dados
+
+Um detalhe prático excelente do DoZero é que o repositório oficial distribui os grafos ONNX em `fp32` na revisão `single-vector`, reproduzindo a saída do PyTorch com erro inferior a $10^{-5}$ sem exigir GPU nem execução de código remoto. Basta rodar a sessão ONNX e aplicar a Equação 3 do paper (média mascarada + norma $L_2$):
+
+```python
+import numpy as np
+import onnxruntime as ort
+from huggingface_hub import hf_hub_download
+from transformers import AutoTokenizer
+
+
+def mean_pool_and_normalize(
+    hidden_states: np.ndarray,
+    attention_mask: np.ndarray,
+) -> np.ndarray:
+    """Aplica mean pooling mascarado e normalização L2 (Eq. 3 do paper DoZero)."""
+    mask = attention_mask[..., None].astype(np.float32)
+    denom = np.clip(mask.sum(axis=1), a_min=1e-9, a_max=None)
+    pooled = (hidden_states.astype(np.float32) * mask).sum(axis=1) / denom
+    norms = np.clip(
+        np.linalg.norm(pooled, axis=1, keepdims=True),
+        a_min=1e-12,
+        a_max=None,
+    )
+    return (pooled / norms).astype(np.float32)
+
+
+class DoZeroOnnxEncoder:
+    """Codificador CPU para a visão single-vector do DoZero (1.5M ou 7.5M)."""
+
+    def __init__(self, repo_id: str = "tardellirs/DoZero-Embed-PT-7.5M", num_threads: int = 4):
+        self.tokenizer = AutoTokenizer.from_pretrained(repo_id, revision="single-vector")
+        onnx_path = hf_hub_download(
+            repo_id=repo_id,
+            filename="onnx/model.onnx",
+            revision="single-vector",
+        )
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = num_threads
+        opts.inter_op_num_threads = 1
+        self.session = ort.InferenceSession(
+            onnx_path,
+            sess_options=opts,
+            providers=["CPUExecutionProvider"],
+        )
+
+    def encode(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
+        chunks = []
+        for start in range(0, len(texts), batch_size):
+            enc = self.tokenizer(
+                texts[start : start + batch_size],
+                padding=True,
+                truncation=True,
+                max_length=511,
+                return_tensors="np",
+            )
+            feed = {
+                "input_ids": enc["input_ids"].astype(np.int64),
+                "attention_mask": enc["attention_mask"].astype(np.int64),
+            }
+            hidden = self.session.run(None, feed)[0]
+            chunks.append(mean_pool_and_normalize(hidden, enc["attention_mask"]))
+        return np.vstack(chunks)
+```
+
+Para blindar o experimento contra *data leakage*, todo `TfidfVectorizer` e toda busca de regularização `C` da regressão logística rodaram estritamente dentro da partição de treino de cada *fold*. Os pesos do DoZero permaneceram 100% congelados, e avaliei todos os cinco modelos em três cortes sobre as mesmas manchetes:
+
+1. **Predições *Out-of-Fold* em validação cruzada estratificada de 5 pastas (`OOF200`, $n = 200$):** cada uma das 200 notícias rotuladas é prevista exatamente uma vez por um modelo que não a viu no treino.
+2. **Divisão temporal estrita (`Temporal40`, $n = 40$):** as 160 notícias mais antigas no treino e as 40 mais recentes no teste, validada por asserção automatizada em `pytest` ($\max t_{\text{treino}} \le \min t_{\text{teste}}$) para simular produção real.
+3. **Divisão aleatória fixa de referência (`Holdout40`, $n = 40$):** corte 80/20 com semente fixa para comparação direta com meus experimentos anteriores.
+
+### A régua estatística: bootstrap e teste de McNemar
+
+Em datasets pequenos ($n = 200$ no total, $n = 40$ em um corte único), olhar apenas para a terceira casa decimal do F1 é pedir para ser enganado pelo acaso. Por isso incluí duas verificações obrigatórias no código de avaliação:
+
+1. **Intervalo de confiança de 95% via *bootstrap* não paramétrico ($B = 1.000$):** reamostramos com reposição os $n$ pares $(y_i, \hat{y}_i)$ mil vezes e tomamos os percentis $2{,}5\%$ e $97{,}5\%$ do **F1 macro**.
+2. **Teste de significância pareado de McNemar:** dados dois classificadores $A$ e $B$ avaliados exatamente nas mesmas manchetes, ignoramos os casos em que ambos acertam ou ambos erram e contamos apenas as discordâncias: $b$ (casos em que só $A$ acerta) e $c$ (casos em que só $B$ acerta). Sob a hipótese nula de que os dois modelos têm a mesma taxa de erro ($b$ e $c$ seguem uma binomial simétrica com $p = 0{,}5$), usamos o teste binomial exato quando $b + c < 25$ e a estatística qui-quadrado com correção de continuidade quando $b + c \ge 25$:
+
+$$
+\chi^2 = \frac{(|b - c| - 1)^2}{b + c} \sim \chi^2_1
+$$
+
+Se $p \ge 0{,}05$, a diferença observada na acurácia entre $A$ e $B$ não pode ser distinguida de flutuação amostral.
+
+## 4. Os resultados: qualidade preditiva e velocidade em CPU
+
+O gráfico abaixo reúne os dois lados da moeda medidos na minha máquina em CPU: à esquerda, o **F1 macro** nas 200 notícias (*out-of-fold*) com seus intervalos de confiança de 95%; à direita, a vazão em lote e a latência unitária dos três encoders neurais em escala logarítmica.
+
+![Painel duplo comparando os cinco modelos de classificação de notícias em português. No painel A à esquerda, pontos com barras horizontais de intervalo de confiança bootstrap de 95% mostram o F1 macro OOF em 200 notícias: TF-IDF + LinearSVC com 0,644, TF-IDF + LogReg com 0,644, DoZero-7.5M + LogRegCV em destaque verde com 0,642, DoZero-1.5M + LogRegCV com 0,623 e BERTimbau fine-tuning parcial em laranja com 0,584, todos com sobreposição ampla de intervalos e p >= 0,16 no teste de McNemar. No painel B à direita, em escala logarítmica de velocidade real em CPU, o DoZero-1.5M atinge 1.187 títulos/s e 1,81 ms por manchete (42,1 vezes mais rápido que o BERTimbau), o DoZero-7.5M marca 285 títulos/s e 7,98 ms (10,1 vezes mais rápido), e o BERTimbau-base fica em 28,2 títulos/s e 44,49 ms.](/imagens/dozero_noticias_benchmark.png)
+
+A tabela completa nos três protocolos (usando apenas o título limpo das matérias) mostra o quadro em detalhe:
+
+| Modelo | OOF200 F1 Macro **[IC 95%]** | OOF200 Acc | OOF200 ROC-AUC | Temporal40 F1 / AUC | Holdout40 F1 | Tempo total eval |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **TF-IDF + LinearSVC** | **0,644** `[0,575; 0,703]` | 64,5% | **0,693** | 0,605 / 0,651 | 0,596 | **0,25 s** |
+| **TF-IDF + Regressão Logística** | **0,644** `[0,574; 0,705]` | 64,5% | 0,680 | 0,573 / 0,640 | **0,649** | 2,87 s |
+| **DoZero-7.5M + LogRegCV** | **0,642** `[0,579; 0,708]` | 64,5% | 0,680 | 0,594 / 0,579 | 0,546 | 2,53 s |
+| **DoZero-1.5M + LogRegCV** | 0,623 `[0,555; 0,690]` | 62,5% | 0,661 | **0,619** / 0,637 | 0,596 | 2,49 s |
+| **BERTimbau (fine-tuning 6 a 11)** | 0,584 `[0,521; 0,645]` | 58,5% | 0,659 | 0,562 / **0,688** | 0,522 | 416,03 s |
+
+E quando isolamos o custo de inferência dos três modelos neurais na mesma CPU (4 *threads*, `fp32`):
+
+| Encoder neural | Parâmetros | Peso em disco | Backend CPU | Throughput em lote | Latência (1 título) | Speedup vs. BERTimbau |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **DoZero-1.5M** (`128`-D) | 1,5M | 6,07 MB | ONNX fp32 | **1.187 títulos/s** | **1,81 ms** | **42,1x** |
+| **DoZero-7.5M** (`256`-D) | 7,5M | 29,30 MB | ONNX fp32 | **285 títulos/s** | **7,98 ms** | **10,1x** |
+| **BERTimbau-base** (`768`-D) | 110M | ~420 MB | PyTorch fp32 | 28,2 títulos/s | 44,49 ms | 1,0x |
+
+Codificar todos os 845 títulos do arquivo levou **0,71 segundo** no `DoZero-1.5M` e **2,96 segundos** no `DoZero-7.5M`.
+
+### O detalhe escondido na matriz de McNemar: mesma acurácia, erros diferentes
+
+Olhando só a coluna de acurácia `OOF200`, `TF-IDF + Regressão Logística` e `DoZero-7.5M + LogRegCV` parecem clones perfeitos: ambos acertaram exatamente **64,5%** das 200 notícias (129 acertos cada). Mas o teste de McNemar abre a caixa-preta das discordâncias:
+
+| Modelo A vs. Modelo B | Só A acerta ($b$) | Só B acerta ($c$) | Discordâncias ($b + c$) | $p$-valor (OOF200) | $p$-valor (Temporal40) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `TF-IDF + LogReg` vs. `TF-IDF + LinearSVC` | 8 | 8 | 16 | 1,0000 | 1,0000 |
+| `DoZero-7.5M` vs. `TF-IDF + LogReg` | **27** | **27** | **54** | 0,8918 | 1,0000 |
+| `BERTimbau FT` vs. `TF-IDF + LogReg` | 29 | 41 | 70 | 0,1886 | 1,0000 |
+| `BERTimbau FT` vs. `DoZero-7.5M` | 25 | 37 | 62 | 0,1624 | 0,7539 |
+
+Repare na segunda linha. Entre as duas variantes de TF-IDF, só 16 notícias mudam de lado. Já entre `DoZero-7.5M` e `TF-IDF + LogReg`, eles **discordam em 54 das 200 notícias (`27%` da base inteira)**: em 27 manchetes só o DoZero acerta, e em outras 27 só o TF-IDF acerta. Eles chegam ao mesmo placar final por caminhos completamente diferentes, um guiado por geometria semântica destilada do `Qwen3-8B` e o outro por gatilhos lexicais exatos.
+
+Ao mesmo tempo, nenhum par cruzou $\alpha = 0{,}05$ (o menor $p$-valor foi `0,1624`), e os intervalos *bootstrap* têm largura de $\pm 6$ a $7$ pontos percentuais em $n = 200$ (chegando a $\pm 15$ pontos nos cortes de $n = 40$). Declarar um campeão definitivo por 0,002 de F1 nessa escala seria puro ruído amostral.
+
+## 5. Quatro lições práticas e contraexemplos do experimento
+
+Mais interessante do que a tabela agregada foi investigar *onde* cada família acertou ou falhou. Quatro comportamentos chamaram atenção.
+
+### 1. Por que o fine-tuning de 110M perdeu para modelos lineares em n = 160?
+
+À primeira vista, parece contraintuitivo que ajustar o BERTimbau tenha ficado atrás (`0,584` de F1 macro, gastando `416` segundos de avaliação contra `2,5` segundos do DoZero). Na prática, é um exemplo didático de engenharia de aprendizado de máquina: ajustar `42,5M` de parâmetros livres com apenas 160 frases por *fold*, várias delas ambíguas ou fora do tema estritamente econômico, produz variância alta nos limiares de decisão.
+
+Porém, descartar o BERTimbau como "pior em tudo" também seria um erro de leitura. Quando submeti um conjunto de manchetes de sondagem (incluindo frases fora de vocabulário e manchetes em que palavras individualmente positivas descrevem um evento ruim), surgiu uma divisão clara de regimes:
+
+| Manchete de teste | Esperado | TF-IDF + LogReg ($p_{\text{pos}}$) | DoZero-7.5M ($p_{\text{pos}}$) | BERTimbau FT ($p_{\text{pos}}$) |
+| :--- | :---: | :---: | :---: | :---: |
+| *"Dólar cai e inflação diminui"* | Positivo | **Positivo** (`0,555`) | **Positivo** (`0,507`) | Negativo (`0,403`) |
+| *"EUA tem maior número de deportações nos últimos anos"* (OOV) | Negativo | **Negativo** (`0,485`) | **Negativo** (`0,393`) | **Negativo** (`0,385`) |
+| *"Petróleo sobe após escalada de conflito"* | Negativo | Positivo (`0,510`) | **Negativo** (`0,472`) | **Negativo** (`0,358`) |
+| *"Lucro do Nubank cresce 41% no 1º tri"* | Positivo | **Positivo** (`0,531`) | **Positivo** (`0,547`) | Negativo (`0,464`) |
+| *"Casas Bahia pede recuperação judicial"* | Negativo | **Negativo** (`0,497`) | **Negativo** (`0,470`) | Positivo (`0,634`) |
+| *"CVC desaba 15% após balanço do 1º trimestre"* | Negativo | Positivo (`0,527`) | Positivo (`0,510`) | **Negativo** (`0,354`) |
+| *"Banco Central eleva juros após disparada nos preços de alimentos"* | Negativo | Positivo (`0,510`) | Positivo (`0,544`) | **Negativo** (`0,366`) |
+
+Três padrões aparecem com nitidez nessa tabela:
+
+- **O DoZero resolveu a cegueira de vocabulário (OOV) e associações falsas simples:** na manchete sobre *"deportações"* (termo ausente nos 200 títulos de treino, onde o TF-IDF original do meu baseline anterior empatava em `0,491` contra `0,244` do `DoZero-7.5M`) e em *"Petróleo sobe após escalada de conflito"* (onde o verbo *"sobe"* engana o TF-IDF para o lado positivo), o embedding denso do DoZero puxa a frase para o quadrante negativo correto.
+- **Composicionalidade causal e adversativa ainda pede atenção contextual treinada na tarefa:** em *"Banco Central eleva juros após disparada nos preços de alimentos"* e nas frases adversativas da validação cruzada (como *"Chuvas ajudam, mas Centro-Sul deve ter recuo na nova safra da cana-de-açúcar"*), tanto o TF-IDF quanto o vetor *mean-pooled* congelado do DoZero erraram, enquanto o BERTimbau acertou. Não por acaso, o BERTimbau teve o **maior ROC-AUC na divisão temporal (`0,688`)**: a ordenação probabilística dele captura nuances sintáticas, mas a calibração do limiar de corte em `0,5` sofre com apenas 160 amostras.
+
+Curiosamente, isso conversa diretamente com o diagnóstico da Seção 8 do próprio paper DoZero: a fraqueza residual dos encoders destilados de passagens da web aparece justamente em inversões finas de sentido e relações lógicas entre cláusulas.
+
+### 2. Mais texto nem sempre ajuda: o contraexemplo do corpo HTML
+
+Testei também um segundo modo de entrada (`titulo_lead`), concatenando ao título os primeiros 350 caracteres limpos do corpo da matéria. A intuição dizia que dar o primeiro parágrafo ajudaria os modelos semânticos.
+
+Na validação cruzada de 5 pastas, aconteceu o oposto em **todos** os modelos: o F1 médio do `DoZero-7.5M + LogRegCV` caiu de `0,683` para `0,633`, e o do `TF-IDF + LinearSVC` despencou de `0,663` para `0,604`. Inspecionando o CSV bruto, o motivo ficou óbvio: o HTML raspado das páginas trazia legendas de foto, créditos de agência (*"Foto: Reprodução"*) e lides padronizados que diluíam os poucos tokens informativos do título no *mean pooling*. Com 160 exemplos de treino, o classificador linear passa a ajustar ruído de formatação do portal.
+
+### 3. Zero-shot por protótipos não substitui nem 160 rótulos
+
+Como os vetores do DoZero já vivem em uma esfera normalizada por similaridade de cosseno, testei classificar as 200 notícias em **zero-shot puro** (sem treinar nenhum peso), comparando cada título contra a média de frases-âncora positivas (*"Boa notícia econômica: queda da inflação, crescimento do PIB..."*) e negativas (*"Má notícia econômica: alta da inflação, demissões e prejuízo..."*):
+
+$$
+s_{\text{zs}}(\mathbf{v}) = \mathbf{v}^\top \mathbf{p}_{\text{pos}} - \mathbf{v}^\top \mathbf{p}_{\text{neg}}
+$$
+
+O `DoZero-1.5M` em zero-shot marcou `60,0%` de acurácia (`0,634` de ROC-AUC) e o `DoZero-7.5M` ficou em `54,5%` (`0,616` de ROC-AUC). Funciona melhor que sorteio aleatório para dar partida fria em um sistema sem nenhum dado anotado, mas bastam 160 exemplos com uma regressão logística simples para subir quase 10 pontos de F1. Sentimento editorial não é sinônimo de proximidade temática com palavras genéricas como *"economia"* ou *"inflação"*.
+
+### 4. Usando a discordância entre modelos nas 645 notícias sem rótulo
+
+A etapa final do experimento era aplicar os modelos às **645 notícias não rotuladas** do arquivo. Em vez de confiar cegamente em um único classificador treinado sobre 200 exemplos, usei duas travas complementares:
+
+1. **Filtro por confiança no `DoZero-7.5M + LogRegCV`:** exigindo probabilidade mínima $\max(p, 1-p) \ge 0{,}65$ para aceite automático, apenas **83 das 645 notícias (`12,9%`)** passaram direto, enquanto **562 (`87,1%`)** foram encaminhadas para revisão humana.
+2. **Filtro por consenso entre famílias distintas (*Active Learning*):** cruzando as predições de `TF-IDF + LogReg`, `DoZero-7.5M` e `BERTimbau`, os três modelos concordaram em **358 das 645 matérias (`55,5%`)** e divergiram em **287 (`44,5%`)**.
+
+Olhar para as matérias nas pontas de certeza e incerteza do DoZero revelou o verdadeiro problema do dataset, que nenhum modelo conseguiria consertar sozinho:
+
+- **Extremo negativo coerente:** as menores probabilidades de positivo foram *"EUA estão a caminho de uma recessão?"* (`0,212`), *"União Europeia tem 'plano forte' para retaliar tarifas de Trump"* (`0,223`) e *"Ações da Americanas despencam mais de 20% após companhia reportar prejuízo de R$ 586 milhões"* (`0,238`).
+- **Extremo "positivo" contaminado por falta de classe Neutra:** as maiores probabilidades positivas foram matérias de serviço e variedades, como *"Imposto de Renda 2025: como declarar renda obtida por 'freelas'?"* (`0,781`) e *"QUIZ: Você sabe qual alimento vem de cada planta?"* (`0,747`). Como os 200 rótulos originais forçavam qualquer notícia em `Positivo` ou `Negativo` (chegando ao ponto de ter *"Galinha bota ovo em formato de meia-lua"* anotada manualmente como `Positivo`), matérias informativas sem carga negativa foram empurradas para o polo positivo.
+- **Zona de máxima incerteza ($p \approx 0{,}500$):** exatamente no meio do muro caíram manchetes factuais ou fora do eixo econômico, como *"Mega-Sena pode pagar R$ 6,2 milhões"* (`0,501`), *"Conheça as 7 Maravilhas do Mundo Antigo"* (`0,501`) e *"Veja a íntegra da decisão do Copom"* (`0,499`).
+
+O modelo estava dizendo, pela entropia das probabilidades, que o esquema binário estava mal especificado.
+
+## 6. Limitações que vale manter no radar
+
+Tanto o paper DoZero quanto o meu experimento têm fronteiras claras que precisam ficar explícitas:
+
+- **No paper DoZero:** cada configuração do artigo rodou uma única vez (o próprio autor destaca que o intervalo *bootstrap* do MTEB-BR tem largura de $\pm 3{,}8$ pontos perto de 49 macro); o tokenizador converte tudo para minúsculas (perdendo pistas de capitalização que diferenciam siglas e nomes próprios, como *Estado* e *estado*); e o treino usou textos curtos de até 100 palavras em português brasileiro, sem garantias para documentos longos.
+- **No meu experimento:** com 200 rótulos binários ruidosos, o poder estatístico do teste de McNemar só detectaria diferenças grandes entre modelos. Além disso, o BERTimbau rodou em PyTorch `fp32` na CPU enquanto o DoZero rodou em ONNX `fp32` (embora, curiosamente, na Tabela 3 do próprio paper o PyTorch puro tenha sido `1,3` a `1,7` vez mais rápido que o ONNX Runtime em lotes para o DoZero em CPU).
+
+## 7. Quando usar o DoZero e próximos passos
+
+Colocando a teoria do paper e os números do classificador lado a lado, o **DoZero** preenche uma lacuna muito concreta no ecossistema de NLP em português:
+
+1. Se você precisa rodar **classificação, agrupamento, deduplicação ou triagem semântica em CPU** (em containers leves, funções *serverless* ou máquinas locais sem GPU), o `DoZero-7.5M` entrega um arquivo ONNX de **29 MB** que processa quase **300 manchetes por segundo**, empata em F1 com pipelines TF-IDF bem ajustados, elimina falhas bobas de vocabulário fora de domínio e faz erros complementares aos métodos lexicais. Se o orçamento de latência for extremo, o `DoZero-1.5M` cabe em **6 MB** e responde em **1,8 ms**.
+2. Se o seu dataset tem **poucas centenas de rótulos**, partir para o *fine-tuning* de um Transformer de `110M` de parâmetros antes de testar `TF-IDF + LogReg` e `DoZero-7.5M + LogRegCV` (ou uma combinação dos dois, já que discordam em 27% dos casos) é gastar 160 vezes mais tempo de computação para correr risco maior de sobreajuste.
+3. Antes de trocar um encoder de `7,5M` por um de `110M`, **audite a formulação dos rótulos**. No meu projeto, o diagnóstico de incerteza nas 645 notícias confirmou que o gargalo real era a ausência da classe `Neutro` e o tamanho da amostra.
+
+O próximo passo natural já está engatilhado: reexecutar exatamente este pipeline (com intervalos *bootstrap* e teste de McNemar) na versão expandida da minha base de notícias com **1.199 matérias rotuladas em três classes (`Positivo`, `Neutro` e `Negativo`)** e divisão temporal oficial. É nesse regime, com volume cinco vezes maior e rótulos limpos, que veremos se o ajuste fino do BERTimbau finalmente abre vantagem estatisticamente significativa ($p < 0{,}05$) sobre a dupla `DoZero-7.5M` e `TF-IDF`, ou se um *ensemble* leve entre representação lexical e embedding compacto leva a melhor em CPU.
+
+## Referências
+
+1. **DoZero:** Stekel, T. R. C. (2026). *DoZero: Tiny Portuguese Embedding Models Trained from Scratch*. Instituto Federal de São Paulo (IFSP). [arXiv:2612.13444](https://arxiv.org/abs/2612.13444). Código e pesos: [github.com/tardellirs/dozero-embed](https://github.com/tardellirs/dozero-embed) e Hugging Face (`tardellirs/DoZero-Embed-PT-1.5M`, `7.5M`, `37.5M`).
+2. **BERTimbau:** Souza, F., Nogueira, R., & Lotufo, R. (2020). *BERTimbau: Pretrained BERT Models for Brazilian Portuguese*. Intelligent Systems (BRACIS 2020), Lecture Notes in Computer Science, vol. 12319.
+3. **ModernBERT:** Warner, B., Chaffin, A., Clavié, B., et al. (2024). *Smarter, Better, Faster, Longer: A Modern Bidirectional Encoder for Fast, Memory Efficient, and Long Context Finetuning and Inference*. [arXiv:2412.13663](https://arxiv.org/abs/2412.13663).
+4. **ColBERT (Late Interaction / MaxSim):** Khattab, O., & Zaharia, M. (2020). *ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT*. Proceedings of the 43rd International ACM SIGIR Conference (SIGIR '20). [arXiv:2004.12832](https://arxiv.org/abs/2004.12832).
+5. **Comparação Estatística de Classificadores (Teste de McNemar):** Dietterich, T. G. (1998). *Approximate Statistical Tests for Comparing Supervised Classification Learning Algorithms*. Neural Computation, 10(7), 1895-1923.
+6. **Capacity Gap em Destilação de Conhecimento:** Mirzadeh, S. I., Farajtabar, M., Li, A., Levine, N., Matsukawa, A., & Ghasemzadeh, H. (2020). *Improved Knowledge Distillation via Teacher Assistant*. Proceedings of the AAAI Conference on Artificial Intelligence, 34(04), 5191-5198.
